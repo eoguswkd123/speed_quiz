@@ -69,6 +69,8 @@ DROP ROLE p_dhlim;
 | 테이블 | snake_case **복수형** | `users`, `sessions` |
 | 칼럼 | snake_case. 코드는 camelCase (`@map`) | `created_at` ↔ `createdAt` |
 | 기본 키 | `id` uuid, **DB가 생성** `@default(dbgenerated("uuidv7()"))` (시간순) | — |
+| 기본 키 (참조 테이블 예외) | 관리 웹에서 켜고 끄는 목록은 **의미 있는 `code`를 PK**로 + 형식 CHECK `^[a-z][a-z0-9_]*$`. 코드는 한 번 정하면 바꾸지 않고 표시 이름(`name`)만 고침 | `question_categories.code = 'geography'` |
+| 참조 데이터 | 모든 환경에 필요한 기본 목록은 **마이그레이션에 INSERT**로 넣음 (시드 스크립트 아님). 테스트는 이 테이블을 비우지 않음 (`src/test/db.ts`의 `REFERENCE_TABLES`) | 카테고리 9개 |
 | 외래 키 | `<참조 테이블 단수>_id` | `user_id` |
 | 시각 | `timestamptz(3)`. 저장은 UTC, KST 변환은 코드에서 | — |
 | 필수 칼럼 | 모든 테이블 `created_at`, 수정되는 테이블 `updated_at` | — |
@@ -120,7 +122,8 @@ packages/db/prisma/
   schema/
     schema.prisma     설정만 (generator, datasource)
     users.prisma      사용자·세션
-    (예정) questions.prisma, rounds.prisma, moderation.prisma
+    questions.prisma  문제카테고리·문제 (문제 은행 — 관리 웹이 주로 씀)
+    (예정) rounds.prisma (회차·답안 — 게임 서버가 계속 씀), moderation.prisma (신고·제재·공지)
   migrations/         자동 생성 SQL (커밋)
 ```
 테이블 묶음별로 파일을 나눔. 고칠 묶음의 파일만 열면 됨
