@@ -29,8 +29,8 @@ describe('사용자·세션', () => {
   it('같은 닉네임은 거절', async () => {
     const a = await createDevUser(db, 'a', null);
     const b = await createDevUser(db, 'b', null);
-    await setProfile(db, a.id, '퀴즈왕', '19to29');
-    await expect(setProfile(db, b.id, '퀴즈왕', '30to39')).rejects.toBeInstanceOf(NicknameTakenError);
+    await setProfile(db, a.id, '퀴즈왕', '19to39');
+    await expect(setProfile(db, b.id, '퀴즈왕', '40plus')).rejects.toBeInstanceOf(NicknameTakenError);
   });
 
   it('연령대는 protocol 값 그대로 DB에 저장', async () => {
@@ -44,9 +44,9 @@ describe('사용자·세션', () => {
     const a = await createDevUser(db, 'a', null);
     const b = await createDevUser(db, 'b', null);
     const c = await createDevUser(db, 'c', null);
-    expect((await setProfile(db, a.id, '  퀴즈왕 ', '19to29')).nickname).toBe('퀴즈왕');
-    await expect(setProfile(db, b.id, '퀴즈왕'.normalize('NFD'), '19to29')).rejects.toBeInstanceOf(NicknameTakenError);
-    await expect(setProfile(db, c.id, '퀴즈왕  ', '19to29')).rejects.toBeInstanceOf(NicknameTakenError);
+    expect((await setProfile(db, a.id, '  퀴즈왕 ', '19to39')).nickname).toBe('퀴즈왕');
+    await expect(setProfile(db, b.id, '퀴즈왕'.normalize('NFD'), '19to39')).rejects.toBeInstanceOf(NicknameTakenError);
+    await expect(setProfile(db, c.id, '퀴즈왕  ', '19to39')).rejects.toBeInstanceOf(NicknameTakenError);
   });
 
   it('DB 제약: 로그인 수단 없는 사용자, 규칙에 안 맞는 닉네임은 DB가 거절', async () => {

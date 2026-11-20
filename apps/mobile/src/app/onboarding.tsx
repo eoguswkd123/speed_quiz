@@ -1,7 +1,7 @@
 /** 처음 설정 (1회): 닉네임, 연령대, 약관 동의 (기획안 3.3·9.1) */
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import type { AgeBand } from '@speed-quiz/protocol';
+import { AGE_BAND_LABEL, AgeBandSchema, type AgeBand } from '@speed-quiz/protocol';
 
 import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
@@ -11,13 +11,11 @@ import { ApiError } from '@/services/api/client';
 import { putProfile } from '@/services/api/endpoints';
 import { useSession } from '@/stores/session';
 
-const AGE_BANDS: { value: AgeBand; label: string }[] = [
-  { value: 'under14', label: '만 14세 미만' },
-  { value: '14to18', label: '만 14~18세' },
-  { value: '19to29', label: '만 19~29세' },
-  { value: '30to39', label: '만 30~39세' },
-  { value: '40plus', label: '만 40세 이상' },
-];
+/** 연령대 목록·이름은 packages/protocol 기준 (DB enum과 같은 값) */
+const AGE_BANDS: { value: AgeBand; label: string }[] = AgeBandSchema.options.map((value) => ({
+  value,
+  label: AGE_BAND_LABEL[value],
+}));
 
 export default function OnboardingScreen() {
   const theme = useTheme();

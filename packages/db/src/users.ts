@@ -21,8 +21,7 @@ export class NicknameTakenError extends Error {
 const AGE_BAND: Record<ProtocolAgeBand, AgeBand> = {
   under14: AgeBand.under14,
   '14to18': AgeBand.age14to18,
-  '19to29': AgeBand.age19to29,
-  '30to39': AgeBand.age30to39,
+  '19to39': AgeBand.age19to39,
   '40plus': AgeBand.age40plus,
 };
 

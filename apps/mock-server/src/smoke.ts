@@ -26,7 +26,7 @@ async function post(path: string, body: unknown, token?: string, method = 'POST'
 
 async function player(name: string, answerDelayMs: number, pickCorrect: boolean) {
   const auth = AuthResponseSchema.parse((await post('/auth/dev', { deviceName: name, installReferrer: null })).json);
-  MeSchema.parse((await post('/me/profile', { nickname: name, ageBand: '19to29', agreedToTerms: true }, auth.token, 'PUT')).json);
+  MeSchema.parse((await post('/me/profile', { nickname: name, ageBand: '19to39', agreedToTerms: true }, auth.token, 'PUT')).json);
 
   const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}${WS_PATH}`);
   const seen: ServerMessage['type'][] = [];

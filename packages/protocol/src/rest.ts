@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { RankingEntrySchema } from './messages';
 
 /** 기획안 3.3 연령대 (만 14세 미만은 이용 불가) */
-export const AgeBandSchema = z.enum(['under14', '14to18', '19to29', '30to39', '40plus']);
+export const AgeBandSchema = z.enum(['under14', '14to18', '19to39', '40plus']);
 export type AgeBand = z.infer<typeof AgeBandSchema>;
 
 export const UserStatusSchema = z.enum(['active', 'withdrawal_pending', 'suspended']);
@@ -17,8 +17,7 @@ export type UserStatus = z.infer<typeof UserStatusSchema>;
 export const AGE_BAND_LABEL: Record<AgeBand, string> = {
   under14: '만 14세 미만',
   '14to18': '만 14~18세',
-  '19to29': '만 19~29세',
-  '30to39': '만 30~39세',
+  '19to39': '만 19~39세',
   '40plus': '만 40세 이상',
 };
 

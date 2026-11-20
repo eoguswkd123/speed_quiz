@@ -6,10 +6,8 @@ enum AgeBand {
   under14   @map("under14")
   /// 만 14~18세 — 이용 가능, 주 타깃 아님
   age14to18 @map("14to18")
-  /// 만 19~29세
-  age19to29 @map("19to29")
-  /// 만 30~39세
-  age30to39 @map("30to39")
+  /// 만 19~39세 — 주 타깃 (기획안 3.1)
+  age19to39 @map("19to39")
   /// 만 40세 이상
   age40plus @map("40plus")
 
