@@ -1,0 +1,69 @@
+/**
+ * 사용자·세션 저장/조회 (기획안 3.3·5.2·9.6).
+ * 토큰 원문은 저장하지 않고 sha256 해시만 저장 — DB가 유출돼도 세션을 가로챌 수 없음.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+
+import type { AgeBand as ProtocolAgeBand } from '@speed-quiz/protocol';
+
+import type { Db } from './client';
+import { AgeBand, Prisma, type User } from './generated/prisma/client';
+
+const SESSION_TTL_MS = 90 * 24 * 3600_000; // 90일
+
+export class NicknameTakenError extends Error {
+  constructor() {
+    super('이미 사용 중인 닉네임이에요');
+  }
+}
+
+/** protocol 값('14to18') ↔ Prisma enum(age14to18). DB에는 protocol 값 그대로 저장됨 (@map) */
+const AGE_BAND: Record<ProtocolAgeBand, AgeBand> = {
+  under14: AgeBand.under14,
+  '14to18': AgeBand.age14to18,
+  '19to29': AgeBand.age19to29,
+  '30to39': AgeBand.age30to39,
+  '40plus': AgeBand.age40plus,
+};
+
+export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+export function createDevUser(db: Db, devDevice: string, installReferrer: string | null): Promise<User> {
+  return db.user.create({ data: { devDevice, installReferrer } });
+}
+
+/** 새 세션 발급. 반환하는 토큰 원문은 앱에만 전달하고 어디에도 저장하지 않음 */
+export async function createSession(db: Db, userId: string, now = new Date()): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  await db.session.create({
+    data: { tokenHash: hashToken(token), userId, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) },
+  });
+  return token;
+}
+
+/** 토큰으로 사용자 찾기. 만료된 세션이면 null */
+export async function findUserBySessionToken(db: Db, token: string, now = new Date()): Promise<User | null> {
+  const session = await db.session.findUnique({ where: { tokenHash: hashToken(token) }, include: { user: true } });
+  if (!session || session.expiresAt <= now) return null;
+  return session.user;
+}
+
+/**
+ * 닉네임 정규화: 앞뒤 공백 제거 + 유니코드 NFC.
+ * 같은 글자라도 한글 자모 조합 방식(NFC/NFD)이 다르면 다른 문자열이 되므로 저장·비교 전에 항상 통일.
+ * 길이(2~10자)·앞뒤 공백은 DB CHECK 제약이 마지막으로 한 번 더 막음.
+ */
+export const normalizeNickname = (raw: string): string => raw.normalize('NFC').trim();
+
+/** 처음 설정: 닉네임·연령대. 닉네임이 겹치면 NicknameTakenError */
+export async function setProfile(db: Db, userId: string, nickname: string, ageBand: ProtocolAgeBand): Promise<User> {
+  try {
+    return await db.user.update({
+      where: { id: userId },
+      data: { nickname: normalizeNickname(nickname), ageBand: AGE_BAND[ageBand] },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new NicknameTakenError();
+    throw e;
+  }
+}

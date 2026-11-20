@@ -11,6 +11,22 @@ export const AgeBandSchema = z.enum(['under14', '14to18', '19to29', '30to39', '4
 export type AgeBand = z.infer<typeof AgeBandSchema>;
 
 export const UserStatusSchema = z.enum(['active', 'withdrawal_pending', 'suspended']);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+/** 화면 표시용 이름 (앱·관리 웹 공용). 값 목록 자체는 DB enum과 위 스키마가 기준 */
+export const AGE_BAND_LABEL: Record<AgeBand, string> = {
+  under14: '만 14세 미만',
+  '14to18': '만 14~18세',
+  '19to29': '만 19~29세',
+  '30to39': '만 30~39세',
+  '40plus': '만 40세 이상',
+};
+
+export const USER_STATUS_LABEL: Record<UserStatus, string> = {
+  active: '정상',
+  withdrawal_pending: '탈퇴 유예',
+  suspended: '이용 정지',
+};
 
 export const MeSchema = z.object({
   id: z.string(),
