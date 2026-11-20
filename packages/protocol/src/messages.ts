@@ -157,19 +157,15 @@ export type ClientMessageOf<T extends ClientMessage['type']> = Extract<ClientMes
 
 // ---------- 인코딩 / 검증 ----------
 
-type DataOf<M extends { data: unknown }> = M['data'];
+/** 메시지 type → data 형식 표 (제네릭 함수에서 쓰기 편하게) */
+export type ServerData = { [M in ServerMessage as M['type']]: M['data'] };
+export type ClientData = { [M in ClientMessage as M['type']]: M['data'] };
 
-export function encodeServer<T extends ServerMessage['type']>(
-  type: T,
-  data: DataOf<ServerMessageOf<T>>,
-): string {
+export function encodeServer<T extends keyof ServerData>(type: T, data: ServerData[T]): string {
   return JSON.stringify({ type, ts: Date.now(), data });
 }
 
-export function encodeClient<T extends ClientMessage['type']>(
-  type: T,
-  data: DataOf<ClientMessageOf<T>>,
-): string {
+export function encodeClient<T extends keyof ClientData>(type: T, data: ClientData[T]): string {
   return JSON.stringify({ type, ts: Date.now(), data });
 }
 

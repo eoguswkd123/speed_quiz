@@ -5,8 +5,7 @@
 import {
   encodeClient,
   parseServerMessage,
-  type ClientMessage,
-  type ClientMessageOf,
+  type ClientData,
   type ServerMessage,
 } from '@speed-quiz/protocol';
 
@@ -51,7 +50,7 @@ export class GameSocket {
     this.open();
   }
 
-  send<T extends ClientMessage['type']>(type: T, data: ClientMessageOf<T>['data']): boolean {
+  send<T extends keyof ClientData>(type: T, data: ClientData[T]): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false;
     this.ws.send(encodeClient(type, data));
     return true;

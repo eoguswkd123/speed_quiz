@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.playgames'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.playgames"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // Play 게임즈 서비스 v2 — 버전은 개발 빌드 도입 시 최신으로 확인
+  implementation "com.google.android.gms:play-services-games-v2:21.0.0"
+}

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Play Console > Play 게임즈 서비스 > 설정의 프로젝트 ID. res/values/play_games.xml에서 교체 -->
+    <meta-data
+      android:name="com.google.android.gms.games.APP_ID"
+      android:value="@string/play_games_app_id" />
+  </application>
+</manifest>

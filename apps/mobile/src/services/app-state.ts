@@ -15,7 +15,7 @@ export function useAppStateChange(handlers: Handlers): void {
   });
 
   useEffect(() => {
-    let prev: AppStateStatus = AppState.currentState;
+    let prev: AppStateStatus | string | null | undefined = AppState.currentState;
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active' && prev !== 'active') ref.current.onForeground?.();
       if (next === 'background') ref.current.onBackground?.();

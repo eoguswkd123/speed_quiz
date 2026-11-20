@@ -1,0 +1,60 @@
+/** 설정 탭: 닉네임, 문의, 고지, 탈퇴(7일 유예), 알림 (기획안 9.1) */
+import { Link } from 'expo-router';
+import { Alert, StyleSheet, View } from 'react-native';
+
+import { Button } from '@/components/button';
+import { Screen } from '@/components/screen';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { withdraw } from '@/services/api/endpoints';
+import { API_URL } from '@/services/config';
+import { useSession } from '@/stores/session';
+
+export default function SettingsScreen() {
+  const { me, token, setMe, signOut } = useSession();
+
+  const confirmWithdraw = () =>
+    Alert.alert('탈퇴할까요?', '7일 동안은 앱을 켜서 취소할 수 있어요. 7일이 지나면 정보가 파기돼요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '탈퇴', style: 'destructive', onPress: () => void withdraw(token!).then(setMe) },
+    ]);
+
+  return (
+    <Screen>
+      <View style={styles.wrap}>
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="small" themeColor="textSecondary">
+            닉네임
+          </ThemedText>
+          <ThemedText type="subtitle">{me?.nickname}</ThemedText>
+          {/* TODO: 닉네임 변경 (금칙어 필터, 기획안 5.4) */}
+        </ThemedView>
+
+        <Link href="/notices">
+          <ThemedText>알림 보기</ThemedText>
+        </Link>
+        {/* TODO: 고지 웹 페이지가 생기면 링크 (기획안 5.5), 문의 이메일 (8.4) */}
+        <ThemedText themeColor="textSecondary">이용약관 · 개인정보처리방침 (준비 중)</ThemedText>
+        <ThemedText themeColor="textSecondary">문의하기 (준비 중)</ThemedText>
+
+        <View style={styles.spacer} />
+        <Button title="탈퇴하기" variant="danger" onPress={confirmWithdraw} />
+        {__DEV__ && (
+          <>
+            <Button title="로그아웃 (개발용)" variant="secondary" onPress={() => void signOut()} />
+            <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+              서버 {API_URL}
+            </ThemedText>
+          </>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flex: 1, gap: 16, paddingTop: 24, paddingBottom: 96 },
+  card: { borderRadius: 16, padding: 16, gap: 4 },
+  spacer: { flex: 1 },
+  center: { textAlign: 'center' },
+});
