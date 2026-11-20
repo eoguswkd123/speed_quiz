@@ -27,6 +27,7 @@ export async function signInWithPlayGames() {
   if (!PlayGames) throw new Error('Play 게임즈 모듈이 없습니다 (Expo Go)');
   const ok = (await PlayGames.isAuthenticated()) || (await PlayGames.signIn());
   if (!ok) throw new Error('Play 게임즈 로그인이 필요합니다');
+  if (!PLAY_GAMES_SERVER_CLIENT_ID) throw new Error('EXPO_PUBLIC_PLAY_GAMES_SERVER_CLIENT_ID가 설정되지 않았습니다');
   const code = await PlayGames.requestServerAuthCode(PLAY_GAMES_SERVER_CLIENT_ID);
   return authPlayGames(code, await installReferrer());
 }

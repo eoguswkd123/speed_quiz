@@ -2,6 +2,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { QuizView } from '@/features/game/quiz-view';
@@ -12,14 +13,27 @@ import { BottomTabInset } from '@/constants/theme';
 
 export default function GameScreen() {
   useKeepAwake(); // 게임 중 화면 꺼짐 방지
-  const { state, status, answer } = useRound();
+  const { state, status, stopReason, answer, reconnect } = useRound();
+
+  if (status === 'stopped') {
+    return (
+      <Screen center>
+        <View style={styles.stopped}>
+          <ThemedText style={styles.center}>
+            {stopReason === 'replaced' ? '다른 기기에서 접속 중이에요.' : '연결이 종료됐어요.'}
+          </ThemedText>
+          <Button title="이 기기에서 계속하기" onPress={reconnect} />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
       <View style={[styles.body, { paddingBottom: BottomTabInset }]}>
         {status !== 'open' && (
           <ThemedText type="small" themeColor="textSecondary" style={styles.banner}>
-            {status === 'connecting' ? '연결 중…' : '연결이 끊겼어요. 다시 연결하는 중…'}
+            {status === 'closed' ? '연결이 끊겼어요. 다시 연결하는 중…' : '연결 중…'}
           </ThemedText>
         )}
         {state.phase === 'connecting' && <ActivityIndicator style={styles.body} />}
@@ -34,4 +48,6 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   body: { flex: 1 },
   banner: { textAlign: 'center', paddingTop: 8 },
+  stopped: { gap: 20 },
+  center: { textAlign: 'center' },
 });

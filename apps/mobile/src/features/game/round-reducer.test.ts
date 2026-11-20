@@ -122,6 +122,33 @@ describe('roundReducer', () => {
     expect(s).toMatchObject({ answer: { status: 'sending' } });
   });
 
+  it('다른 보기에 대한 ack(중복 전송 거절)는 내 답 상태를 바꾸지 않음', () => {
+    const s = run([
+      server(question()),
+      { kind: 'answered', choiceIndex: 1, clientElapsedMs: 800 },
+      server({ type: 'answer.ack', ts: 0, data: { roundId: 'r30000', choiceIndex: 2, accepted: false, reason: 'duplicate' } }),
+    ]);
+    expect(s).toMatchObject({ answer: { choiceIndex: 1, status: 'sending' } });
+  });
+
+  it('재전송한 답이 duplicate로 와도 거절로 표시하지 않음', () => {
+    const s = run([
+      server(question()),
+      { kind: 'answered', choiceIndex: 1, clientElapsedMs: 800 },
+      server({ type: 'answer.ack', ts: 0, data: { roundId: 'r30000', choiceIndex: 1, accepted: false, reason: 'duplicate' } }),
+    ]);
+    expect(s).toMatchObject({ answer: { status: 'sending' } });
+  });
+
+  it('재접속 시 서버가 이미 받은 답이 있으면 서버 기준으로 확정', () => {
+    const s = run([
+      server(question()),
+      { kind: 'answered', choiceIndex: 1, clientElapsedMs: 800 },
+      server(question({ resumed: true, elapsedMs: 3_000, alreadyAnswered: { choiceIndex: 1 } })),
+    ]);
+    expect(s).toMatchObject({ answer: { choiceIndex: 1, clientElapsedMs: 800, status: 'accepted' } });
+  });
+
   it('문제를 못 받고 결과만 오면 문제 텍스트 없이 결과 표시', () => {
     const s = run([server(wait(1_000)), server(result())]);
     expect(s).toMatchObject({ phase: 'result', text: null, choices: null });

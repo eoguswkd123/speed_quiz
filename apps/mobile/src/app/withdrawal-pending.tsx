@@ -5,18 +5,24 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { errorMessage } from '@/services/api/client';
 import { cancelWithdraw } from '@/services/api/endpoints';
 import { useSession } from '@/stores/session';
 
 export default function WithdrawalPendingScreen() {
-  const { token, setMe } = useSession();
+  const token = useSession((s) => s.token);
+  const setMe = useSession((s) => s.setMe);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const cancel = async () => {
     if (!token) return;
     setBusy(true);
+    setError(null);
     try {
       setMe(await cancelWithdraw(token));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -29,6 +35,11 @@ export default function WithdrawalPendingScreen() {
         <ThemedText themeColor="textSecondary">
           탈퇴 신청 후 7일이 지나면 정보가 파기돼요. 취소하면 기록이 그대로 돌아와요.
         </ThemedText>
+        {error && (
+          <ThemedText type="small" themeColor="danger">
+            {error}
+          </ThemedText>
+        )}
         <Button title="탈퇴 취소하고 계속하기" onPress={() => void cancel()} loading={busy} />
       </View>
     </Screen>

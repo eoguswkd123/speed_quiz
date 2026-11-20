@@ -9,11 +9,18 @@ import {
   type ServerMessage,
 } from '@speed-quiz/protocol';
 
-export type SocketStatus = 'idle' | 'connecting' | 'open' | 'closed';
+/**
+ * idle: 시작 전 / connecting: 연결·인증 중 / open: session.ready 받음
+ * closed: 끊김(자동 재연결 대기) / stopped: 재연결하지 않음 (치명 종료, 다른 기기 접속 등)
+ */
+export type SocketStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'stopped';
 
-/** 서버가 이 코드로 닫으면 재연결하지 않음 (로그인 만료, 탈퇴 유예) */
+/** 서버가 이 코드로 닫으면 재연결하지 않음 (4001 로그인 만료, 4003 탈퇴 유예) */
 const FATAL_CLOSE_CODES = new Set([4001, 4003]);
 const MAX_BACKOFF_MS = 8_000;
+/** 서버는 매 회차(30초)마다 최소 한 번 메시지를 보냄 → 이만큼 조용하면 죽은 연결로 보고 다시 연결 */
+export const STALE_MS = 45_000;
+const WATCHDOG_INTERVAL_MS = 5_000;
 
 export class GameSocket {
   private ws: WebSocket | null = null;
@@ -21,37 +28,49 @@ export class GameSocket {
   private wanted = false;
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private lastMessageAt = 0;
   private messageListeners = new Set<(m: ServerMessage) => void>();
   private statusListeners = new Set<(s: SocketStatus) => void>();
+  private fatalListeners = new Set<(code: number) => void>();
   status: SocketStatus = 'idle';
 
-  constructor(private readonly url: string) {}
+  constructor(
+    private readonly url: string,
+    private readonly clock: () => number = Date.now,
+  ) {}
 
   start(token: string): void {
     this.token = token;
     this.wanted = true;
+    this.clearRetry();
+    this.retry = 0;
+    this.startWatchdog();
     this.open();
   }
 
-  stop(): void {
+  /** 연결을 끊고 재연결도 하지 않음. status는 `stopped`(사유 있는 중단) 또는 `idle`(정리) */
+  stop(status: 'idle' | 'stopped' = 'idle'): void {
     this.wanted = false;
     this.clearRetry();
-    this.ws?.close();
+    this.stopWatchdog();
+    const ws = this.ws;
     this.ws = null;
-    this.setStatus('idle');
+    ws?.close();
+    this.setStatus(status);
   }
 
-  /** 앱이 다시 앞으로 왔을 때: 끊겨 있으면 기다리지 않고 바로 재연결 */
+  /** 앱이 다시 앞으로 왔을 때: 끊겨 있거나 죽은 연결이면 기다리지 않고 바로 재연결 */
   ensureConnected(): void {
     if (!this.wanted) return;
-    if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN && !this.isStale()) return;
     this.clearRetry();
     this.retry = 0;
     this.open();
   }
 
   send<T extends keyof ClientData>(type: T, data: ClientData[T]): boolean {
-    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    if (this.status !== 'open' || this.ws?.readyState !== WebSocket.OPEN) return false;
     this.ws.send(encodeClient(type, data));
     return true;
   }
@@ -66,31 +85,55 @@ export class GameSocket {
     return () => this.statusListeners.delete(fn);
   }
 
+  /** 서버가 치명 코드로 닫았을 때 (재연결 안 함) */
+  onFatal(fn: (code: number) => void): () => void {
+    this.fatalListeners.add(fn);
+    return () => this.fatalListeners.delete(fn);
+  }
+
+  private isStale(): boolean {
+    // 연결 중 멈춤, 열렸지만 응답 없음(half-open) 모두 포함
+    return this.ws !== null && this.ws.readyState <= WebSocket.OPEN && this.clock() - this.lastMessageAt > STALE_MS;
+  }
+
   private open(): void {
     if (!this.token) return;
+    // 이전 연결이 남아 있으면 버림 (onclose/onmessage는 this.ws 비교로 무시됨)
+    const prev = this.ws;
+    this.ws = null;
+    prev?.close();
+
     this.setStatus('connecting');
     const ws = new WebSocket(this.url);
     this.ws = ws;
+    this.lastMessageAt = this.clock();
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.retry = 0;
+      this.lastMessageAt = this.clock();
       ws.send(encodeClient('auth', { token: this.token! }));
-      this.setStatus('open');
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return; // 교체된 옛 연결의 메시지는 버림
+      this.lastMessageAt = this.clock();
       const msg = parseServerMessage(String(e.data));
       if (!msg) return;
+      if (msg.type === 'session.ready') this.setStatus('open');
       if (msg.type === 'ping') this.send('pong', { id: msg.data.id });
       for (const fn of this.messageListeners) fn(msg);
     };
     ws.onclose = (e) => {
       if (this.ws !== ws) return; // 이미 새 연결로 교체됨
       this.ws = null;
-      this.setStatus('closed');
       if (FATAL_CLOSE_CODES.has(e.code)) {
         this.wanted = false;
+        this.stopWatchdog();
+        this.setStatus('stopped');
+        for (const fn of this.fatalListeners) fn(e.code);
         return;
       }
+      this.setStatus('closed');
       this.scheduleReconnect();
     };
     ws.onerror = () => {
@@ -100,6 +143,7 @@ export class GameSocket {
 
   private scheduleReconnect(): void {
     if (!this.wanted) return;
+    this.clearRetry();
     const delay = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.retry) + Math.random() * 250;
     this.retry += 1;
     this.retryTimer = setTimeout(() => this.open(), delay);
@@ -110,7 +154,20 @@ export class GameSocket {
     this.retryTimer = null;
   }
 
+  private startWatchdog(): void {
+    this.stopWatchdog();
+    this.watchdog = setInterval(() => {
+      if (this.wanted && this.isStale()) this.ensureConnected();
+    }, WATCHDOG_INTERVAL_MS);
+  }
+
+  private stopWatchdog(): void {
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+  }
+
   private setStatus(s: SocketStatus): void {
+    if (this.status === s) return;
     this.status = s;
     for (const fn of this.statusListeners) fn(s);
   }

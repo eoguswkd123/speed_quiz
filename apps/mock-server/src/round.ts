@@ -73,7 +73,7 @@ export class RoundEngine {
   // ---------- 접속 ----------
 
   connect(user: User, send: Send): void {
-    this.sessions.get(user.id)?.send(encodeServer('error', { code: 'unauthorized', message: '다른 기기에서 접속함' }));
+    this.sessions.get(user.id)?.send(encodeServer('error', { code: 'replaced', message: '다른 기기에서 접속함' }));
     this.sessions.set(user.id, { user, send });
     send(encodeServer('session.ready', { userId: user.id, nickname: user.nickname, protocolVersion: 1 }));
     this.sendSnapshot(user, send);

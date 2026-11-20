@@ -1,29 +1,38 @@
 /** 대기 단계: 다음 문제까지 카운트다운 + 이번 시간 랭킹 + 21시 대결 안내 (기획안 8.1·9.1·10.3) */
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ROUND_MS } from '@speed-quiz/protocol';
+import { PHASE_OFFSETS, ROUND_MS } from '@speed-quiz/protocol';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { remainingUntil } from '@/services/clock';
+import { kstTime } from '@/services/kst';
 
 import { Countdown } from './countdown';
 import type { RoundState } from './round-reducer';
 
 type Wait = Extract<RoundState, { phase: 'wait' }>;
 
-function battleNotice(d = new Date()): string {
-  const h = d.getHours();
-  if (h === 20) return `21시 대결까지 ${60 - d.getMinutes()}분`;
-  if (h === 21) return '지금 21시 대결 중!';
+/** 정상 대기 단계 길이 (결과 뒤 ~ 다음 문제). 중간 접속이면 더 길 수 있음 */
+const WAIT_MS = ROUND_MS - PHASE_OFFSETS.wait;
+
+function battleNotice(): string {
+  const { hour, minute } = kstTime();
+  if (hour === 20) return `21시 대결까지 ${60 - minute}분`;
+  if (hour === 21) return '지금 21시 대결 중!';
   return '매일 21시, 같이 풀어요';
 }
 
 export function WaitView({ view }: { view: Wait }) {
+  // 진행 바 기준: 이 화면을 처음 그릴 때 남은 시간이 정상 대기보다 길면(중간 접속) 그 값을 씀
+  const [totalMs] = useState(() => Math.max(WAIT_MS, remainingUntil(view.deadline)));
+
   return (
     <View style={styles.wrap}>
       <ThemedText type="smallBold" themeColor="textSecondary" style={styles.center}>
         다음 문제까지
       </ThemedText>
-      <Countdown deadline={view.deadline} totalMs={ROUND_MS} />
+      <Countdown deadline={view.deadline} totalMs={totalMs} />
 
       <ThemedText type="small" style={styles.center}>
         {battleNotice()}

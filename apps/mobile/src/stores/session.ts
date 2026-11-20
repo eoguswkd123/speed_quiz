@@ -6,8 +6,9 @@ import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import type { Me } from '@speed-quiz/protocol';
 
-import { ApiError } from '@/services/api/client';
+import { ApiError, setUnauthorizedHandler } from '@/services/api/client';
 import { getMe } from '@/services/api/endpoints';
+import { queryClient } from '@/services/query-client';
 
 const TOKEN_KEY = 'session.token';
 
@@ -18,36 +19,64 @@ interface SessionState {
   hydrate: () => Promise<void>;
   signIn: (token: string, me: Me) => Promise<void>;
   setMe: (me: Me) => void;
+  /** 서버의 내 상태(탈퇴 유예·정지 등)를 다시 받아 게이트에 반영 */
+  refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
-export const useSession = create<SessionState>((set) => ({
+async function readToken(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(TOKEN_KEY);
+  } catch {
+    // 키스토어 손상(백업 복원 등) → 저장값을 버리고 새로 로그인
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+    return null;
+  }
+}
+
+export const useSession = create<SessionState>((set, get) => ({
   hydrated: false,
   token: null,
   me: null,
 
   hydrate: async () => {
-    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    const token = await readToken();
     if (!token) return set({ hydrated: true });
     try {
       const me = await getMe(token);
       set({ hydrated: true, token, me });
     } catch (e) {
       // 토큰 만료(mock-server 재시작 등)면 다시 로그인. 네트워크 오류도 로그인 화면에서 재시도
-      if (e instanceof ApiError && e.status === 401) await SecureStore.deleteItemAsync(TOKEN_KEY);
+      if (e instanceof ApiError && e.status === 401) await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
       set({ hydrated: true, token: null, me: null });
     }
   },
 
   signIn: async (token, me) => {
+    queryClient.clear();
     await SecureStore.setItemAsync(TOKEN_KEY, token);
     set({ token, me });
   },
 
   setMe: (me) => set({ me }),
 
+  refreshMe: async () => {
+    const { token } = get();
+    if (!token) return;
+    try {
+      set({ me: await getMe(token) });
+    } catch {
+      // 401은 공통 핸들러가 로그아웃 처리. 그 외(네트워크)는 다음 기회에
+    }
+  },
+
   signOut: async () => {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    queryClient.clear();
     set({ token: null, me: null });
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
   },
 }));
+
+setUnauthorizedHandler(() => {
+  if (useSession.getState().token) void useSession.getState().signOut();
+});

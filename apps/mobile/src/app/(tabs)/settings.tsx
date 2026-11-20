@@ -6,22 +6,36 @@ import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { BottomTabInset, Spacing } from '@/constants/theme';
+import { errorMessage } from '@/services/api/client';
 import { withdraw } from '@/services/api/endpoints';
 import { API_URL } from '@/services/config';
 import { useSession } from '@/stores/session';
 
 export default function SettingsScreen() {
-  const { me, token, setMe, signOut } = useSession();
+  const me = useSession((s) => s.me);
+  const token = useSession((s) => s.token);
+  const setMe = useSession((s) => s.setMe);
+  const signOut = useSession((s) => s.signOut);
+
+  const doWithdraw = async () => {
+    if (!token) return;
+    try {
+      setMe(await withdraw(token));
+    } catch (e) {
+      Alert.alert('탈퇴하지 못했어요', errorMessage(e));
+    }
+  };
 
   const confirmWithdraw = () =>
     Alert.alert('탈퇴할까요?', '7일 동안은 앱을 켜서 취소할 수 있어요. 7일이 지나면 정보가 파기돼요.', [
       { text: '취소', style: 'cancel' },
-      { text: '탈퇴', style: 'destructive', onPress: () => void withdraw(token!).then(setMe) },
+      { text: '탈퇴', style: 'destructive', onPress: () => void doWithdraw() },
     ]);
 
   return (
     <Screen>
-      <View style={styles.wrap}>
+      <View style={[styles.wrap, { paddingBottom: BottomTabInset + Spacing.three }]}>
         <ThemedView type="backgroundElement" style={styles.card}>
           <ThemedText type="small" themeColor="textSecondary">
             닉네임
@@ -53,7 +67,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, gap: 16, paddingTop: 24, paddingBottom: 96 },
+  wrap: { flex: 1, gap: 16, paddingTop: 24 },
   card: { borderRadius: 16, padding: 16, gap: 4 },
   spacer: { flex: 1 },
   center: { textAlign: 'center' },

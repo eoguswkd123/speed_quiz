@@ -77,11 +77,15 @@ export function roundReducer(state: RoundState, action: RoundAction): RoundState
 
     case 'round.question': {
       const d = msg.data;
-      // 같은 문제를 다시 받은 경우(재접속) 이미 누른 답은 유지
+      // 같은 문제를 다시 받은 경우(재접속) 이미 누른 답은 유지.
+      // 서버에 답이 없으면(끊긴 동안 누름) 'sending'으로 남고, use-round가 다시 보냄
       const keep = state.phase === 'quiz' && state.roundId === d.roundId ? state.answer : null;
-      const answer: MyAnswer | null =
-        keep ??
-        (d.alreadyAnswered ? { choiceIndex: d.alreadyAnswered.choiceIndex, clientElapsedMs: null, status: 'accepted' } : null);
+      const server = d.alreadyAnswered;
+      const answer: MyAnswer | null = server
+        ? keep && keep.choiceIndex === server.choiceIndex
+          ? { ...keep, status: 'accepted' }
+          : { choiceIndex: server.choiceIndex, clientElapsedMs: null, status: 'accepted' }
+        : keep;
       return {
         phase: 'quiz',
         roundId: d.roundId,
@@ -96,7 +100,16 @@ export function roundReducer(state: RoundState, action: RoundAction): RoundState
     }
 
     case 'answer.ack':
-      if (state.phase !== 'quiz' || state.roundId !== msg.data.roundId || !state.answer) return state;
+      // 다른 회차·다른 보기의 ack(예: 중복 전송 거절)는 화면에 보이는 내 답의 상태를 바꾸지 않음
+      if (
+        state.phase !== 'quiz' ||
+        state.roundId !== msg.data.roundId ||
+        !state.answer ||
+        state.answer.choiceIndex !== msg.data.choiceIndex
+      )
+        return state;
+      // 'duplicate' = 서버가 이미 이 답을 갖고 있음 (재전송) → 거절로 표시하지 않음
+      if (!msg.data.accepted && msg.data.reason === 'duplicate') return state;
       return { ...state, answer: { ...state.answer, status: msg.data.accepted ? 'accepted' : 'rejected' } };
 
     case 'round.result': {

@@ -28,6 +28,8 @@ export function ResultView({ view }: { view: Result }) {
   const { my } = result;
 
   useEffect(() => {
+    // 답하지 않은 회차는 진동 생략 (켜 두고 지켜보기만 할 때 30초마다 울리지 않게)
+    if (my.status === 'no_answer') return;
     void Haptics.notificationAsync(
       my.status === 'correct' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     );

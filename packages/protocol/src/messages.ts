@@ -115,7 +115,7 @@ export const NoticeSchema = envelope(
 export const ServerErrorSchema = envelope(
   'error',
   z.object({
-    code: z.enum(['unauthorized', 'bad_message', 'suspended', 'withdrawal_pending', 'server_error']),
+    code: z.enum(['unauthorized', 'replaced', 'bad_message', 'suspended', 'withdrawal_pending', 'server_error']),
     message: z.string(),
   }),
 );
