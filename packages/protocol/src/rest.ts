@@ -1,0 +1,62 @@
+/**
+ * REST 형식 (닉네임·랭킹 탭·설정 등 실시간이 아닌 것).
+ * 게임 진행(문제·답·결과)은 WebSocket만 사용.
+ */
+import { z } from 'zod';
+
+import { RankingEntrySchema } from './messages';
+
+/** 기획안 3.3 연령대 (만 14세 미만은 이용 불가) */
+export const AgeBandSchema = z.enum(['under14', '14to18', '19to29', '30to39', '40plus']);
+export type AgeBand = z.infer<typeof AgeBandSchema>;
+
+export const UserStatusSchema = z.enum(['active', 'withdrawal_pending', 'suspended']);
+
+export const MeSchema = z.object({
+  id: z.string(),
+  nickname: z.string().nullable(),
+  onboarded: z.boolean(),
+  status: UserStatusSchema,
+});
+export type Me = z.infer<typeof MeSchema>;
+
+/** POST /auth/play-games — 앱이 Play 게임즈에서 받은 서버용 인증 코드 */
+export const PlayGamesAuthRequestSchema = z.object({
+  serverAuthCode: z.string(),
+  installReferrer: z.string().nullable(),
+});
+
+/** POST /auth/dev — 개발용 가짜 로그인 (mock-server만) */
+export const DevAuthRequestSchema = z.object({
+  deviceName: z.string(),
+  installReferrer: z.string().nullable(),
+});
+
+export const AuthResponseSchema = z.object({ token: z.string(), me: MeSchema });
+export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+
+/** PUT /me/profile — 처음 설정 */
+export const ProfileRequestSchema = z.object({
+  nickname: z.string().trim().min(2).max(10),
+  ageBand: AgeBandSchema,
+  agreedToTerms: z.literal(true),
+});
+export type ProfileRequest = z.infer<typeof ProfileRequestSchema>;
+
+export const RankingTypeSchema = z.enum(['hourly', 'daily', 'combo']);
+export type RankingType = z.infer<typeof RankingTypeSchema>;
+
+/** GET /rankings/:type?period=current|previous */
+export const RankingResponseSchema = z.object({
+  type: RankingTypeSchema,
+  period: z.enum(['current', 'previous']),
+  entries: z.array(RankingEntrySchema),
+  me: RankingEntrySchema.nullable(),
+  participants: z.number().int().nonnegative(),
+});
+export type RankingResponse = z.infer<typeof RankingResponseSchema>;
+
+export const ApiErrorSchema = z.object({
+  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'not_found']),
+  message: z.string(),
+});

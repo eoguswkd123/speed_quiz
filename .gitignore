@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# secrets (기획안 9.6: 비밀 정보는 저장소에 넣지 않음)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.p12
+*.pem
+*.key
+google-services.json
+service-account*.json
+
+# build / cache
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

@@ -1,0 +1,14 @@
+{
+  "name": "speed-quiz",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "mock": "pnpm --filter @speed-quiz/mock-server dev",
+    "mobile": "pnpm --filter mobile start"
+  }
+}
