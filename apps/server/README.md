@@ -6,7 +6,7 @@ Node.js(TypeScript) + WebSocket + PostgreSQL. 기획안 9.2·9.3, `docs/아키�
 ```bash
 # 준비: packages/db의 로컬 DB와 마이그레이션 (docs/DB_표준.md), apps/server/.env (.env.example 복사)
 pnpm --filter @speed-quiz/server seed   # 개발용 예시 문제 넣기 (여러 번 실행해도 중복 안 됨)
-pnpm server                             # :8787 — mock-server와 같은 포트라 둘 중 하나만 실행
+pnpm game                               # :8787 — mock-server와 같은 포트라 둘 중 하나만 실행
 ```
 앱은 바꿀 것 없이 `pnpm mobile`로 접속. 한 회차 자동 확인: `pnpm --filter @speed-quiz/mock-server smoke`
 

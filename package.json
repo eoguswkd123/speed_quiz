@@ -8,7 +8,7 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "server": "pnpm --filter @speed-quiz/server dev",
+    "game": "pnpm --filter @speed-quiz/server dev",
     "mock": "pnpm --filter @speed-quiz/mock-server dev",
     "mobile": "pnpm --filter mobile start"
   }

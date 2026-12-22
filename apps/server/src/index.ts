@@ -1,4 +1,4 @@
-/** 게임 서버 시작·종료. 실행: pnpm server (환경 변수는 .env.example 참고) */
+/** 게임 서버 시작·종료. 실행: pnpm game (환경 변수는 .env.example 참고) */
 import 'dotenv/config';
 
 import { networkInterfaces } from 'node:os';
