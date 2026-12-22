@@ -125,8 +125,11 @@ model Question {
   /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
   updatedAt            DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  rounds Round[]
+
   /// 문제내용 + 보기 4개가 모두 같은 문제는 중복 등록 금지
   @@unique([questionText, choice1, choice2, choice3, choice4], map: "questions_content_key")
+  /// 마이그레이션 SQL에서 last_served_at NULLS FIRST — 한 번도 안 나온 문제가 먼저. 조회도 NULLS FIRST로 정렬할 것
   @@index([reviewStatus, serveStatus, lastServedAt], map: "questions_serve_pick_idx")
   @@index([categoryCode])
   @@map("questions")

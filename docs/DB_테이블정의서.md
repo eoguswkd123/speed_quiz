@@ -7,10 +7,39 @@
 ## 목차
 | 테이블 | 논리명 | 설명 |
 |---|---|---|
+| [answers](#answers) | 답안 | 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100) |
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
 | [questions](#questions) | 문제 | 문제 1개당 1행. AI 생성 → 1인 검수 → 승인되면 출제 대상 (기획안 8.5) |
+| [rounds](#rounds) | 회차 | 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5) |
 | [sessions](#sessions) | 로그인세션 | 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제 |
 | [users](#users) | 사용자 | 앱 이용자 1명당 1행. 탈퇴 신청 7일 후 행 자체를 삭제(파기), 답안은 익명화 (소프트 삭제 금지, 5.2) |
+
+## answers
+**답안** — 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100)
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 답안ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `round_id` | 회차ID | uuid | N |  | UK, FK→rounds.id | rounds.id |
+| 3 | `user_id` | 사용자ID | uuid | Y |  | IDX, UK, FK→users.id | users.id. 탈퇴로 사용자가 파기되면 null (익명화, 기획안 5.2) |
+| 4 | `status` | 답안판정 | answer_status | N |  |  | 정답 / 오답 / 검증 실패 / 이탈 무효 |
+| 5 | `choice_no` | 고른보기 | smallint | Y |  |  | 1~4. 섞기 전 원래 번호. 이탈 무효면 null |
+| 6 | `client_elapsed_ms` | 앱측정시간 | integer | Y |  |  | 문제가 화면에 뜬 뒤 누를 때까지(ms). 문제 순위·동점 처리 기준. 이탈 무효면 null |
+| 7 | `server_elapsed_ms` | 서버경과시간 | integer | N |  |  | 문제를 보낸 뒤 답을 받을 때까지(ms). 앱측정시간 검증용 |
+| 8 | `rtt_ms` | 왕복지연 | integer | Y |  |  | 대기 단계에서 잰 평소 통신 지연(ms). 아직 못 쟀으면 null |
+| 9 | `has_left_app` | 이탈여부 | boolean | N | false |  | 문제가 떠 있는 동안 앱을 떠났거나 연결이 끊긴 뒤 낸 답 (아키텍처 2.4) |
+| 10 | `is_suspicious` | 의심여부 | boolean | N | false |  | 시간 조작·매크로 의심. 표시만 하고 제재는 사람이 결정 (기획안 8.3) |
+| 11 | `combo` | 콤보 | integer | N | 0 |  | 이 답까지의 연속 정답 수. 정답이 아니면 0 |
+| 12 | `combo_ms_sum` | 콤보시간합 | integer | N | 0 |  | 그 콤보 동안의 앱측정시간 합(ms). 최고 콤보 랭킹 동점 처리용 (기획안 8.2) |
+| 13 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP | IDX | 생성일시 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `answers_round_id_fkey` | FOREIGN KEY (round_id) REFERENCES rounds(id) ON UPDATE CASCADE ON DELETE RESTRICT |
+| 외래 키 | `answers_user_id_fkey` | FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL |
+| CHECK | `answers_away_void_check` | CHECK ( CASE     WHEN (status = 'away_void'::answer_status) THEN ((choice_no IS NULL) AND (client_elapsed_ms IS NULL) AND has_left_app)     ELSE ((choice_no IS NOT NULL) AND (client_elapsed_ms IS NOT NULL)) END) |
+| CHECK | `answers_combo_check` | CHECK ( CASE     WHEN (status = 'correct'::answer_status) THEN ((combo >= 1) AND (combo_ms_sum >= client_elapsed_ms))     ELSE ((combo = 0) AND (combo_ms_sum = 0)) END) |
+| CHECK | `answers_values_check` | CHECK ((((choice_no >= 1) AND (choice_no <= 4)) AND (client_elapsed_ms >= 0) AND (server_elapsed_ms >= 0) AND (rtt_ms >= 0))) |
 
 ## question_categories
 **문제카테고리** — 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2)
@@ -77,6 +106,32 @@
 | CHECK | `questions_text_check` | CHECK (((btrim(question_text) <> ''::text) AND (btrim(choice_1) <> ''::text) AND (btrim(choice_2) <> ''::text) AND (btrim(choice_3) <> ''::text) AND (btrim(choice_4) <> ''::text))) |
 | 트리거 | `questions_set_updated_at` | CREATE TRIGGER questions_set_updated_at BEFORE UPDATE ON public.questions FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
+## rounds
+**회차** — 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5)
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 회차ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `starts_at` | 시작일시 | timestamptz(3) | N |  | UK | 문제 공개 시각. 매분 0초·30초 |
+| 3 | `question_id` | 문제ID | uuid | N |  | IDX, FK→questions.id | questions.id. 출제된 문제는 행을 지울 수 없음 |
+| 4 | `choice_order` | 보기순서 | smallint[] | Y |  |  | 화면 위치별 원래 보기 번호. {3,1,4,2}면 첫 번째 칸에 보기3 |
+| 5 | `status` | 회차상태 | round_status | N | 'scheduled'::round_status |  | 예정 / 완료 / 중단 / 무효 |
+| 6 | `void_reason` | 무효사유 | text | Y |  |  | 무효일 때만 |
+| 7 | `voided_at` | 무효일시 | timestamptz(3) | Y |  |  | 무효일 때만 |
+| 8 | `participant_count` | 참여자수 | integer | N | 0 |  | 답을 낸 사람 (오답 포함, 이탈 무효 제외, 기획안 8.1) |
+| 9 | `correct_count` | 정답자수 | integer | N | 0 |  | 정답자수 |
+| 10 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |
+| 11 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `rounds_question_id_fkey` | FOREIGN KEY (question_id) REFERENCES questions(id) ON UPDATE CASCADE ON DELETE RESTRICT |
+| CHECK | `rounds_choice_order_check` | CHECK (((choice_order IS NOT NULL) AND (cardinality(choice_order) = 4) AND (choice_order @> ARRAY[(1)::smallint, (2)::smallint, (3)::smallint, (4)::smallint]))) |
+| CHECK | `rounds_counts_check` | CHECK (((correct_count >= 0) AND (correct_count <= participant_count))) |
+| CHECK | `rounds_starts_at_check` | CHECK (((EXTRACT(epoch FROM starts_at) % (30)::numeric) = (0)::numeric)) |
+| CHECK | `rounds_void_check` | CHECK ((((status = 'voided'::round_status) = (voided_at IS NOT NULL)) AND ((status = 'voided'::round_status) = (void_reason IS NOT NULL)))) |
+| 트리거 | `rounds_set_updated_at` | CREATE TRIGGER rounds_set_updated_at BEFORE UPDATE ON public.rounds FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
+
 ## sessions
 **로그인세션** — 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제
 
@@ -124,6 +179,10 @@
 |  |  | `14to18` | 만 14~18세 — 이용 가능, 주 타깃 아님 |
 |  |  | `19to39` | 만 19~39세 — 주 타깃 (기획안 3.1) |
 |  |  | `40plus` | 만 40세 이상 |
+| `answer_status` | 답안판정 | `correct` | 정답 |
+|  |  | `wrong` | 오답 |
+|  |  | `invalid` | 검증 실패 — 답안 시간이 너무 짧거나 서버 시간과 맞지 않음 (기획안 9.3) |
+|  |  | `away_void` | 이탈 무효 — 이탈 후 답안 연속 3번째부터. 참여자·순위·정답률 집계에서 제외 (아키텍처 2.4) |
 | `category_group` | 카테고리그룹 | `general` | 상식 — 전체의 80% 이상 (맞춤법·속담·초성 포함) |
 |  |  | `nonsense` | 넌센스 — 전체의 20% 이내 |
 |  |  | `calculation` | 계산 — 암산 (프로그램 생성) |
@@ -133,6 +192,10 @@
 | `question_serve_status` | 출제상태 | `available` | 출제 가능 |
 |  |  | `paused` | 출제 중지 — 신고 3건, 정답률 95% 이상 또는 10% 미만 → 확인 후 available 또는 deleted |
 |  |  | `deleted` | 삭제 — 출제 기록(회차·답안)이 연결돼 있어 행은 남기고 표시만 (소프트 삭제) |
+| `round_status` | 회차상태 | `scheduled` | 예정 — 자정 배치가 미리 정해 둔 회차. 서버가 멈춰 있던 회차는 시각이 지나도 예정으로 남음 |
+|  |  | `finished` | 완료 — 채점하고 결과를 저장함. 점수·랭킹에 들어가는 유일한 상태 |
+|  |  | `aborted` | 중단 — 진행 중 서버가 재시작됨 (기획안 9.3) |
+|  |  | `voided` | 무효 — 틀린 문제로 확인되어 점수 취소. 콤보는 영향 없음 (기획안 8.4) |
 | `user_status` | 사용자상태 | `active` | 정상 |
 |  |  | `withdrawal_pending` | 탈퇴 유예 — 신청 후 7일, 앱에서 취소 버튼을 눌러야만 철회 (기획안 5.2) |
 |  |  | `suspended` | 이용 정지 — suspended_until까지 (기획안 8.3) |

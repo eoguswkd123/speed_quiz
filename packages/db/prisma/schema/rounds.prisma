@@ -1,0 +1,100 @@
+// 회차·답안 (2단계-B) — 기획안 8.1, 8.4, 9.3, 9.4 / 아키텍처 2장
+// 자정 배치가 다음 날 회차를 미리 넣고, 게임 서버가 회차마다 결과를 저장
+
+/// 회차상태
+enum RoundStatus {
+  /// 예정 — 자정 배치가 미리 정해 둔 회차. 서버가 멈춰 있던 회차는 시각이 지나도 예정으로 남음
+  scheduled
+  /// 완료 — 채점하고 결과를 저장함. 점수·랭킹에 들어가는 유일한 상태
+  finished
+  /// 중단 — 진행 중 서버가 재시작됨 (기획안 9.3)
+  aborted
+  /// 무효 — 틀린 문제로 확인되어 점수 취소. 콤보는 영향 없음 (기획안 8.4)
+  voided
+
+  @@map("round_status")
+}
+
+/// 답안판정 — 무응답은 행을 만들지 않음 (직전 완료 회차에 답이 없으면 콤보 0으로 봄)
+enum AnswerStatus {
+  /// 정답
+  correct
+  /// 오답
+  wrong
+  /// 검증 실패 — 답안 시간이 너무 짧거나 서버 시간과 맞지 않음 (기획안 9.3)
+  invalid
+  /// 이탈 무효 — 이탈 후 답안 연속 3번째부터. 참여자·순위·정답률 집계에서 제외 (아키텍처 2.4)
+  away_void
+
+  @@map("answer_status")
+}
+
+/// 회차 — 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5)
+/// CHECK(마이그레이션 SQL): 시작일시는 매분 0초·30초, 보기순서는 1~4를 한 번씩, 무효일 때만 무효사유·무효일시, 정답자수 ≤ 참여자수
+model Round {
+  /// 회차ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id               String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 시작일시 — 문제 공개 시각. 매분 0초·30초
+  startsAt         DateTime    @unique @map("starts_at") @db.Timestamptz(3)
+  /// 문제ID — questions.id. 출제된 문제는 행을 지울 수 없음
+  questionId       String      @map("question_id") @db.Uuid
+  question         Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  /// 보기순서 — 화면 위치별 원래 보기 번호. {3,1,4,2}면 첫 번째 칸에 보기3
+  choiceOrder      Int[]       @map("choice_order") @db.SmallInt
+  /// 회차상태 — 예정 / 완료 / 중단 / 무효
+  status           RoundStatus @default(scheduled)
+  /// 무효사유 — 무효일 때만
+  voidReason       String?     @map("void_reason")
+  /// 무효일시 — 무효일 때만
+  voidedAt         DateTime?   @map("voided_at") @db.Timestamptz(3)
+  /// 참여자수 — 답을 낸 사람 (오답 포함, 이탈 무효 제외, 기획안 8.1)
+  participantCount Int         @default(0) @map("participant_count")
+  /// 정답자수
+  correctCount     Int         @default(0) @map("correct_count")
+  /// 생성일시
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  answers Answer[]
+
+  @@index([questionId])
+  @@map("rounds")
+}
+
+/// 답안 — 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100)
+/// CHECK(마이그레이션 SQL): 이탈 무효면 고른보기·앱측정시간 없음, 그 외는 필수. 정답만 콤보 1 이상
+model Answer {
+  /// 답안ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id              String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 회차ID — rounds.id
+  roundId         String       @map("round_id") @db.Uuid
+  round           Round        @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  /// 사용자ID — users.id. 탈퇴로 사용자가 파기되면 null (익명화, 기획안 5.2)
+  userId          String?      @map("user_id") @db.Uuid
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// 답안판정 — 정답 / 오답 / 검증 실패 / 이탈 무효
+  status          AnswerStatus
+  /// 고른보기 — 1~4. 섞기 전 원래 번호. 이탈 무효면 null
+  choiceNo        Int?         @map("choice_no") @db.SmallInt
+  /// 앱측정시간 — 문제가 화면에 뜬 뒤 누를 때까지(ms). 문제 순위·동점 처리 기준. 이탈 무효면 null
+  clientElapsedMs Int?         @map("client_elapsed_ms")
+  /// 서버경과시간 — 문제를 보낸 뒤 답을 받을 때까지(ms). 앱측정시간 검증용
+  serverElapsedMs Int          @map("server_elapsed_ms")
+  /// 왕복지연 — 대기 단계에서 잰 평소 통신 지연(ms). 아직 못 쟀으면 null
+  rttMs           Int?         @map("rtt_ms")
+  /// 이탈여부 — 문제가 떠 있는 동안 앱을 떠났거나 연결이 끊긴 뒤 낸 답 (아키텍처 2.4)
+  hasLeftApp      Boolean      @default(false) @map("has_left_app")
+  /// 의심여부 — 시간 조작·매크로 의심. 표시만 하고 제재는 사람이 결정 (기획안 8.3)
+  isSuspicious    Boolean      @default(false) @map("is_suspicious")
+  /// 콤보 — 이 답까지의 연속 정답 수. 정답이 아니면 0
+  combo           Int          @default(0)
+  /// 콤보시간합 — 그 콤보 동안의 앱측정시간 합(ms). 최고 콤보 랭킹 동점 처리용 (기획안 8.2)
+  comboMsSum      Int          @default(0) @map("combo_ms_sum")
+  /// 생성일시
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([roundId, userId])
+  @@index([userId, createdAt])
+  @@map("answers")
+}
