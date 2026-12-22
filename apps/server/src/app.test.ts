@@ -1,0 +1,127 @@
+/** REST와 WebSocket 인증 (실제 포트 + 테스트 DB) */
+import type { AddressInfo } from 'node:net';
+
+import { seedQuestions } from '@speed-quiz/db';
+import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
+import { AuthResponseSchema, MeSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
+import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
+
+import { createApp } from './app';
+import { RoundEngine } from './engine';
+
+let engine: RoundEngine;
+let server: ReturnType<typeof createApp>;
+let base: string;
+
+async function listen(allowDevLogin: boolean) {
+  server = createApp(db, engine, { allowDevLogin });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+async function close() {
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+}
+
+beforeEach(async () => {
+  await resetTables();
+  await seedQuestions(db, [{ category: 'life', text: '문제', choices: ['1', '2', '3', '4'] }]);
+  engine = new RoundEngine(db);
+  await engine.start();
+  await listen(true);
+});
+afterEach(async () => {
+  await close();
+  await engine.stop();
+});
+afterAll(() => db.$disconnect());
+
+async function call(method: string, path: string, body?: unknown, token?: string) {
+  const res = await fetch(`http://${base}${path}`, {
+    method,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  return { status: res.status, json: (await res.json()) as { error?: string } };
+}
+const login = async (deviceName: string) =>
+  AuthResponseSchema.parse((await call('POST', '/auth/dev', { deviceName, installReferrer: null })).json);
+const profile = (token: string, nickname: string, ageBand = '19to39') =>
+  call('PUT', '/me/profile', { nickname, ageBand, agreedToTerms: true }, token);
+
+/** auth를 보내고, 닫히거나 round.wait를 받을 때까지 받은 것 */
+function socket(first: string) {
+  const ws = new WebSocket(`ws://${base}/ws`);
+  const seen: string[] = [];
+  let onSeen = () => {};
+  const closed = new Promise<number>((done) => (ws.onclose = (e) => done(e.code)));
+  ws.onopen = () => ws.send(first);
+  ws.onmessage = (e) => {
+    const m = parseServerMessage(String(e.data))!;
+    seen.push(m.type === 'error' ? `error:${m.data.code}` : m.type);
+    onSeen();
+  };
+  const until = (type: string) =>
+    new Promise<void>((done) => {
+      onSeen = () => seen.includes(type) && done();
+      onSeen();
+    });
+  return { ws, seen, closed, until };
+}
+
+it('로그인 → 처음 설정 → 내 정보 → 랭킹. 같은 기기는 다시 로그인해도 같은 사용자', async () => {
+  const { token, me } = await login('폰A');
+  expect(me.onboarded).toBe(false);
+  expect(MeSchema.parse((await profile(token, '퀴즈왕')).json)).toMatchObject({ nickname: '퀴즈왕', onboarded: true });
+  expect((await login('폰A')).me).toMatchObject({ id: me.id, nickname: '퀴즈왕' });
+  const ranking = await call('GET', '/rankings/hourly?period=current', undefined, token);
+  expect(RankingResponseSchema.parse(ranking.json)).toMatchObject({ type: 'hourly', entries: [], me: null });
+});
+
+it('잘못된 요청은 알맞은 오류로 거절', async () => {
+  const [a, b] = [await login('폰A'), await login('폰B')];
+  await profile(a.token, '퀴즈왕');
+  expect(await profile(b.token, '퀴즈왕')).toMatchObject({ status: 409, json: { error: 'nickname_taken' } });
+  expect(await profile(b.token, '어린이', 'under14')).toMatchObject({ status: 403, json: { error: 'under14' } });
+  expect((await profile(b.token, '가')).status).toBe(400);
+  expect((await call('POST', '/auth/dev', '{잘못된 JSON')).status).toBe(400);
+  expect((await call('POST', '/auth/dev', 'x'.repeat(20_000))).status).toBe(413);
+  expect((await call('GET', '/me')).status).toBe(401);
+  expect((await call('GET', '/me', undefined, 'wrong')).status).toBe(401);
+  expect((await call('GET', '/rankings/nope', undefined, a.token)).status).toBe(404);
+  expect((await call('POST', '/auth/play-games', {})).status).toBe(501);
+});
+
+it('개발용 로그인을 끄면 사용할 수 없음', async () => {
+  await close();
+  await listen(false);
+  expect((await call('POST', '/auth/dev', { deviceName: '폰A', installReferrer: null })).status).toBe(401);
+  expect(await db.user.count()).toBe(0);
+});
+
+it('WebSocket: 인증되면 session.ready와 현재 단계, 토큰·버전이 틀리면 정해진 코드로 닫힘', async () => {
+  const { token } = await login('폰A');
+  const ok = socket(encodeClient('auth', { token, protocolVersion: 1 }));
+  await ok.until('round.wait');
+  expect(ok.seen[0]).toBe('session.ready');
+
+  const bad = socket(encodeClient('auth', { token: 'wrong', protocolVersion: 1 }));
+  expect(await bad.closed).toBe(WS_CLOSE.unauthorized);
+  expect(bad.seen).toEqual(['error:unauthorized']);
+  ok.ws.close();
+});
+
+it('탈퇴 신청하면 게임에서 나가고 접속 불가, 취소하면 다시 가능. 정지는 풀리지 않음', async () => {
+  const { token, me } = await login('폰A');
+  const playing = socket(encodeClient('auth', { token, protocolVersion: 1 }));
+  await playing.until('round.wait');
+  expect((await call('POST', '/me/withdraw', undefined, token)).json).toMatchObject({ status: 'withdrawal_pending' });
+  await playing.closed;
+  expect(playing.seen).toContain('error:withdrawal_pending');
+  expect(await socket(encodeClient('auth', { token, protocolVersion: 1 })).closed).toBe(WS_CLOSE.accountBlocked);
+  expect((await call('POST', '/me/withdraw-cancel', undefined, token)).json).toMatchObject({ status: 'active' });
+
+  await db.user.update({ where: { id: me.id }, data: { status: 'suspended', suspendedUntil: new Date(Date.now() + 86_400_000) } });
+  await call('POST', '/me/withdraw', undefined, token);
+  expect((await call('POST', '/me/withdraw-cancel', undefined, token)).json).toMatchObject({ status: 'suspended' });
+});

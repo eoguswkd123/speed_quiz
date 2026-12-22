@@ -1,0 +1,143 @@
+/**
+ * 회차 준비·결과 저장·재시작 복구 (기획안 8.5·9.3, 아키텍처 2.3).
+ * 진행 중인 회차는 게임 서버 메모리에 있고, 여기서는 DB에 읽고 쓰기만 함.
+ */
+import type { Db } from './client';
+import { AnswerStatus, RoundStatus, type Prisma } from './generated/prisma/client';
+
+export interface PreparedRound {
+  id: string;
+  startsAt: Date;
+  text: string;
+  /** 이번 회차 순서로 섞은 보기 */
+  choices: string[];
+  /** 화면 위치별 원래 보기 번호 (1~4) */
+  choiceOrder: number[];
+  /** 섞은 순서에서 정답 위치 (0~3) */
+  correctIndex: number;
+  explanation: string | null;
+}
+
+function shuffledOrder(): number[] {
+  const order = [1, 2, 3, 4];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order;
+}
+
+/**
+ * startsAt에 시작할 회차를 준비. 이미 예정된 회차가 있으면 그대로 쓰고,
+ * 없으면 가장 오래 안 나온 문제를 골라 만듦. 낼 문제가 없으면 null.
+ */
+export async function prepareRound(db: Db, startsAt: Date): Promise<PreparedRound | null> {
+  let round = await db.round.findUnique({ where: { startsAt }, include: { question: true } });
+  if (!round) {
+    const [pick] = await db.$queryRaw<{ id: string }[]>`
+      SELECT q.id FROM questions q JOIN question_categories c ON c.code = q.category_code
+      WHERE q.review_status = 'approved' AND q.serve_status = 'available' AND c.is_active
+      ORDER BY q.last_served_at NULLS FIRST, random()
+      LIMIT 1`;
+    if (!pick) return null;
+    round = await db.round.create({
+      data: { startsAt, questionId: pick.id, choiceOrder: shuffledOrder() },
+      include: { question: true },
+    });
+  }
+  if (round.status !== RoundStatus.scheduled) return null;
+
+  const q = round.question;
+  const original = [q.choice1, q.choice2, q.choice3, q.choice4];
+  return {
+    id: round.id,
+    startsAt,
+    text: q.questionText,
+    choices: round.choiceOrder.map((no) => original[no - 1]!),
+    choiceOrder: round.choiceOrder,
+    correctIndex: round.choiceOrder.indexOf(q.answerNo),
+    explanation: q.explanation,
+  };
+}
+
+export type RoundAnswer = Omit<Prisma.AnswerCreateManyInput, 'id' | 'roundId' | 'userId' | 'createdAt'> & { userId: string };
+
+/**
+ * 회차 결과를 한 번에 저장: 회차 완료 + 답안 + 문제 통계.
+ * 이미 저장된 회차면 아무것도 하지 않고 false (저장 응답이 끊겨 다시 시도해도 두 번 더해지지 않음).
+ */
+export async function finishRound(db: Db, roundId: string, answers: RoundAnswer[]): Promise<boolean> {
+  const correct = answers.filter((a) => a.status === AnswerStatus.correct);
+  // 문제 통계는 검증 실패·이탈 무효를 뺀 답만 (정답률이 흔들리지 않게)
+  const valid = correct.length + answers.filter((a) => a.status === AnswerStatus.wrong).length;
+  const times = correct.map((a) => a.clientElapsedMs!);
+  const fastest = times.length > 0 ? times.reduce((a, b) => Math.min(a, b)) : null;
+  const msSum = times.reduce((a, b) => a + b, 0);
+
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.round.updateMany({
+      where: { id: roundId, status: RoundStatus.scheduled },
+      data: {
+        status: RoundStatus.finished,
+        participantCount: answers.filter((a) => a.status !== AnswerStatus.away_void).length,
+        correctCount: correct.length,
+      },
+    });
+    if (count === 0) return false;
+    if (answers.length > 0) await tx.answer.createMany({ data: answers.map((a) => ({ ...a, roundId })) });
+    // LEAST는 NULL을 무시함 → 정답자가 없으면 기존 값 유지
+    await tx.$executeRaw`
+      UPDATE questions q SET
+        served_count = q.served_count + 1,
+        answer_count = q.answer_count + ${valid}::int,
+        correct_count = q.correct_count + ${correct.length}::int,
+        correct_ms_sum = q.correct_ms_sum + ${msSum}::bigint,
+        fastest_correct_ms = LEAST(q.fastest_correct_ms, ${fastest}::int),
+        last_served_at = r.starts_at
+      FROM rounds r WHERE r.id = ${roundId}::uuid AND q.id = r.question_id`;
+    return true;
+  });
+}
+
+/**
+ * 서버 시작 시 1회: 시작 시각이 지났는데 결과가 없는 회차를 중단 처리 (기획안 9.3 서버 재시작).
+ * 이미 보여 줬을 수 있는 문제이므로 최종출제일시도 갱신해 바로 다시 나오지 않게 함.
+ * 자정에 하루치를 미리 넣는 배치가 생기면, 서버가 꺼져 있어 시작도 못 한 회차는 빼도록 고칠 것.
+ */
+export async function abortUnfinishedRounds(db: Db, now: Date): Promise<number> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      UPDATE questions q SET last_served_at = GREATEST(q.last_served_at, r.starts_at)
+      FROM rounds r WHERE r.question_id = q.id AND r.status = 'scheduled' AND r.starts_at <= ${now}`;
+    const { count } = await tx.round.updateMany({
+      where: { status: RoundStatus.scheduled, startsAt: { lte: now } },
+      data: { status: RoundStatus.aborted },
+    });
+    return count;
+  });
+}
+
+export interface PlayerProgress {
+  combo: number;
+  comboMsSum: number;
+  awayStreak: number;
+}
+
+/**
+ * 서버 재시작 후 이어 갈 콤보·이탈 연속 횟수. dayStart = 오늘 0시(KST).
+ * 무응답은 저장하지 않으므로, 가장 최근 완료 회차에 답이 있을 때만 콤보가 이어짐. 중단된 회차는 없던 것으로 봄.
+ */
+export async function loadProgress(db: Db, userId: string, dayStart: Date): Promise<PlayerProgress> {
+  const [recent, lastRound] = await Promise.all([
+    db.answer.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 20 }),
+    db.round.findFirst({
+      where: { status: { in: [RoundStatus.finished, RoundStatus.voided] } },
+      orderBy: { startsAt: 'desc' },
+    }),
+  ]);
+  const firstStayed = recent.findIndex((a) => !a.hasLeftApp);
+  const awayStreak = firstStayed === -1 ? recent.length : firstStayed;
+  const last = recent[0];
+  const continues = last && lastRound && last.roundId === lastRound.id && lastRound.startsAt >= dayStart;
+  return { combo: continues ? last.combo : 0, comboMsSum: continues ? last.comboMsSum : 0, awayStreak };
+}

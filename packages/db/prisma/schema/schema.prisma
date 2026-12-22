@@ -1,7 +1,8 @@
 // 스피드 퀴즈 DB 스키마 — 설정 파일 (테이블은 같은 폴더의 *.prisma에 묶음별로)
 //   users.prisma      사용자·세션 (1단계)
 //   questions.prisma  문제카테고리·문제 (2단계)
-//   (예정) rounds.prisma, moderation.prisma
+//   rounds.prisma     회차·답안 (2단계)
+//   (예정) moderation.prisma
 //
 // 규칙: docs/DB_표준.md / 전체 표: docs/DB_테이블정의서.md (pnpm --filter @speed-quiz/db db:docs)
 // 변경 절차: *.prisma 수정 → pnpm --filter @speed-quiz/db db:migrate --name <설명> → SQL 리뷰 → db:docs → 커밋

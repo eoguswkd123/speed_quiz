@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { AgeBand as ProtocolAgeBand } from '@speed-quiz/protocol';
 
 import type { Db } from './client';
-import { AgeBand, Prisma, type User } from './generated/prisma/client';
+import { AgeBand, Prisma, UserStatus, type User } from './generated/prisma/client';
 
 const SESSION_TTL_MS = 90 * 24 * 3600_000; // 90일
 
@@ -36,6 +36,12 @@ export const hashToken = (token: string): string => createHash('sha256').update(
 
 export function createDevUser(db: Db, devDevice: string, installReferrer: string | null): Promise<User> {
   return db.user.create({ data: { devDevice, installReferrer } });
+}
+
+/** 개발용 로그인: 같은 기기 이름이면 같은 사용자 (다시 로그인해도 닉네임·기록 유지) */
+export async function findOrCreateDevUser(db: Db, devDevice: string, installReferrer: string | null): Promise<User> {
+  const found = await db.user.findFirst({ where: { devDevice, playerId: null }, orderBy: { createdAt: 'asc' } });
+  return found ?? createDevUser(db, devDevice, installReferrer);
 }
 
 /** 새 세션 발급. 반환하는 토큰 원문은 앱에만 전달하고 어디에도 저장하지 않음 */
@@ -73,4 +79,28 @@ export async function setProfile(db: Db, userId: string, nickname: string, ageBa
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new NicknameTakenError();
     throw e;
   }
+}
+
+/** 탈퇴 신청. 이미 신청했으면 처음 신청 시각 유지 (7일 유예가 늘어나지 않게) */
+export async function requestWithdrawal(db: Db, userId: string, now = new Date()): Promise<User> {
+  await db.user.updateMany({
+    where: { id: userId, status: { not: UserStatus.withdrawal_pending } },
+    data: { status: UserStatus.withdrawal_pending, withdrawalRequestedAt: now },
+  });
+  return db.user.findUniqueOrThrow({ where: { id: userId } });
+}
+
+/** 탈퇴 취소. 정지 기간이 남아 있으면 정지 상태로 돌아감 (탈퇴 신청·취소로 정지를 풀 수 없게) */
+export async function cancelWithdrawal(db: Db, userId: string, now = new Date()): Promise<User> {
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (user.status !== UserStatus.withdrawal_pending) return user;
+  const suspended = user.suspendedUntil !== null && user.suspendedUntil > now;
+  return db.user.update({
+    where: { id: userId },
+    data: { status: suspended ? UserStatus.suspended : UserStatus.active, withdrawalRequestedAt: null },
+  });
+}
+
+export async function touchLastSeen(db: Db, userId: string, now = new Date()): Promise<void> {
+  await db.user.update({ where: { id: userId }, data: { lastSeenAt: now } });
 }

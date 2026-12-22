@@ -1,4 +1,12 @@
-import 'dotenv/config';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { config } from 'dotenv';
+
+/** packages/db 폴더. 다른 패키지(apps/server)의 테스트에서 불러도 여기 .env와 마이그레이션을 씀 */
+export const DB_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+config({ path: join(DB_ROOT, '.env'), quiet: true });
 
 /**
  * 테스트 DB 주소. 테스트는 테이블을 비우므로 DB 이름이 `_test`로 끝날 때만 허용.

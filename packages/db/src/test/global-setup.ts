@@ -4,9 +4,9 @@
  */
 import { execSync } from 'node:child_process';
 
-import { testDatabaseUrl } from './url';
+import { DB_ROOT, testDatabaseUrl } from './url';
 
 export default function setup(): void {
   const url = testDatabaseUrl();
-  execSync('pnpm exec prisma migrate deploy', { stdio: 'inherit', env: { ...process.env, DATABASE_URL: url } });
+  execSync('pnpm exec prisma migrate deploy', { cwd: DB_ROOT, stdio: 'inherit', env: { ...process.env, DATABASE_URL: url } });
 }

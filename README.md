@@ -10,7 +10,7 @@
 ```bash
 # Node.js 24, pnpm 필요
 pnpm install
-pnpm mock     # 터미널 1: 개발용 가짜 게임 서버 (:8787)
+pnpm mock     # 터미널 1: 개발용 가짜 게임 서버 (:8787). 실제 서버는 apps/server/README.md 참고
 pnpm mobile   # 터미널 2: Expo 개발 서버 → 폰 Expo Go로 QR
 ```
 
@@ -19,4 +19,6 @@ pnpm mobile   # 터미널 2: Expo 개발 서버 → 폰 Expo Go로 QR
 | `apps/mobile` | Expo 앱 (React Native, TypeScript) |
 | `apps/mock-server` | 개발용 가짜 서버 (30초 회차) |
 | `packages/protocol` | 서버↔앱 메시지 형식 공용 패키지 |
-| `apps/server`, `apps/admin` | 실제 게임 서버, 관리 웹 (다음 단계) |
+| `apps/server` | 실제 게임 서버 (개발 중: 로그인·회차·채점·랭킹) |
+| `packages/db` | PostgreSQL 스키마와 읽기·쓰기 (Prisma) |
+| `apps/admin` | 관리 웹 (다음 단계) |
