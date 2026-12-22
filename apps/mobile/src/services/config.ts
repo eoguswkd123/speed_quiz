@@ -12,8 +12,8 @@ function devHost(): string {
 }
 
 function resolveApiUrl(): string {
-  const env = process.env.EXPO_PUBLIC_API_URL;
-  if (__DEV__) return env ?? `http://${devHost()}:8787`;
+  const env = process.env.EXPO_PUBLIC_API_URL?.trim(); // .env.example을 그대로 복사하면 빈 문자열
+  if (__DEV__) return env || `http://${devHost()}:8787`;
   if (!env) throw new Error('EXPO_PUBLIC_API_URL이 설정되지 않았습니다 (릴리스 빌드)');
   if (!env.startsWith('https://')) throw new Error('릴리스 빌드의 EXPO_PUBLIC_API_URL은 https여야 합니다');
   return env;

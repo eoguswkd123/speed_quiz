@@ -10,8 +10,10 @@ import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import {
   DevAuthRequestSchema,
+  MIN_PROTOCOL_VERSION,
   ProfileRequestSchema,
   RankingTypeSchema,
+  WS_CLOSE,
   WS_PATH,
   encodeServer,
   parseClientMessage,
@@ -107,21 +109,25 @@ const wss = new WebSocketServer({ server, path: WS_PATH });
 wss.on('connection', (ws) => {
   let user: User | undefined;
   const send = (raw: string) => ws.readyState === ws.OPEN && ws.send(raw);
-  const authTimeout = setTimeout(() => !user && ws.close(4001, 'auth timeout'), 5_000);
+  const authTimeout = setTimeout(() => !user && ws.close(WS_CLOSE.authTimeout, 'auth timeout'), 5_000);
 
   ws.on('message', (buf) => {
     const msg = parseClientMessage(buf.toString());
     if (!msg) return send(encodeServer('error', { code: 'bad_message', message: '형식이 맞지 않는 메시지' }));
 
     if (msg.type === 'auth') {
+      if (msg.data.protocolVersion < MIN_PROTOCOL_VERSION) {
+        send(encodeServer('error', { code: 'update_required', message: '앱 업데이트가 필요합니다' }));
+        return ws.close(WS_CLOSE.updateRequired, 'update_required');
+      }
       const u = findByToken(msg.data.token);
       if (!u) {
         send(encodeServer('error', { code: 'unauthorized', message: '로그인이 필요합니다' }));
-        return ws.close(4001, 'unauthorized');
+        return ws.close(WS_CLOSE.unauthorized, 'unauthorized');
       }
       if (u.status === 'withdrawal_pending') {
         send(encodeServer('error', { code: 'withdrawal_pending', message: '탈퇴 유예 중' }));
-        return ws.close(4003, 'withdrawal_pending');
+        return ws.close(WS_CLOSE.accountBlocked, 'withdrawal_pending');
       }
       clearTimeout(authTimeout);
       user = u;

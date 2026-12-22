@@ -6,6 +6,7 @@
 import {
   AuthResponseSchema,
   MeSchema,
+  PROTOCOL_VERSION,
   WS_PATH,
   encodeClient,
   parseServerMessage,
@@ -34,7 +35,7 @@ async function player(name: string, answerDelayMs: number, pickCorrect: boolean)
 
   const result = await new Promise<ServerMessageOf<'round.result'>>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`${name}: 45초 안에 결과 없음 (받은 것: ${seen.join(', ')})`)), 45_000);
-    ws.onopen = () => ws.send(encodeClient('auth', { token: auth.token }));
+    ws.onopen = () => ws.send(encodeClient('auth', { token: auth.token, protocolVersion: PROTOCOL_VERSION }));
     ws.onmessage = (e) => {
       const msg = parseServerMessage(String(e.data));
       if (!msg) return reject(new Error(`${name}: 형식이 틀린 메시지 ${e.data}`));

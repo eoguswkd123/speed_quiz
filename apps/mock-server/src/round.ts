@@ -9,6 +9,7 @@ import {
   CORRECT_SCORE,
   MIN_ANSWER_MS,
   PHASE_OFFSETS,
+  PROTOCOL_VERSION,
   ROUND_MS,
   encodeServer,
   type ClientMessageOf,
@@ -47,6 +48,8 @@ interface Round {
   correctIndex: number;
   explanation: string | null;
   sentAt: Map<string, number>;
+  /** 답하기 전에 연결이 처음 끊긴 시점 (문제를 보낸 뒤 지난 ms) — 서버가 직접 본 이탈 */
+  leftAt: Map<string, number>;
   answers: Map<string, Answer>;
   results: Map<string, UserResult> | null;
   participants: number;
@@ -74,13 +77,23 @@ export class RoundEngine {
 
   connect(user: User, send: Send): void {
     this.sessions.get(user.id)?.send(encodeServer('error', { code: 'replaced', message: '다른 기기에서 접속함' }));
+    if (this.sessions.has(user.id)) this.markLeft(user);
     this.sessions.set(user.id, { user, send });
-    send(encodeServer('session.ready', { userId: user.id, nickname: user.nickname, protocolVersion: 1 }));
+    send(encodeServer('session.ready', { userId: user.id, nickname: user.nickname, protocolVersion: PROTOCOL_VERSION }));
     this.sendSnapshot(user, send);
   }
 
   disconnect(user: User, send: Send): void {
-    if (this.sessions.get(user.id)?.send === send) this.sessions.delete(user.id);
+    if (this.sessions.get(user.id)?.send !== send) return;
+    this.sessions.delete(user.id);
+    this.markLeft(user);
+  }
+
+  private markLeft(user: User): void {
+    const r = this.round;
+    const sentAt = r?.sentAt.get(user.id);
+    if (!r || sentAt === undefined || r.answers.has(user.id) || r.leftAt.has(user.id)) return;
+    r.leftAt.set(user.id, Date.now() - sentAt);
   }
 
   /** 접속·재접속 시 현재 단계에 맞는 메시지 하나 (아키텍처 2.3) */
@@ -93,20 +106,18 @@ export class RoundEngine {
 
     if (offset < PHASE_OFFSETS.close && sentAt !== undefined) {
       const answered = r.answers.get(user.id);
-      const elapsed = now - sentAt;
-      if (answered || elapsed < ANSWER_MS) {
-        return send(
-          encodeServer('round.question', {
-            roundId: r.id,
-            text: r.text,
-            choices: r.choices,
-            answerWindowMs: ANSWER_MS,
-            elapsedMs: Math.min(elapsed, ANSWER_MS),
-            resumed: true,
-            alreadyAnswered: answered ? { choiceIndex: answered.choiceIndex } : null,
-          }),
-        );
-      }
+      // 답안 시간이 지났어도 마감 전이면 문제를 다시 보냄 → 끊긴 동안 제시간에 누른 답을 앱이 다시 보낼 수 있음
+      return send(
+        encodeServer('round.question', {
+          roundId: r.id,
+          text: r.text,
+          choices: r.choices,
+          answerWindowMs: ANSWER_MS,
+          elapsedMs: Math.min(now - sentAt, ANSWER_MS),
+          resumed: true,
+          alreadyAnswered: answered ? { choiceIndex: answered.choiceIndex } : null,
+        }),
+      );
     }
     if (offset >= PHASE_OFFSETS.close && offset < PHASE_OFFSETS.wait && r.results?.has(user.id)) {
       return send(this.resultMessage(r, user.id, now));
@@ -136,6 +147,8 @@ export class RoundEngine {
       action = () => this.openRound(r.startAt + ROUND_MS);
     }
     this.timer = setTimeout(() => {
+      // setTimeout은 Date.now() 기준으로 1ms쯤 일찍 울릴 수 있음 → 아직 이르면 다시 기다림 (같은 단계가 두 번 실행되지 않게)
+      if (Date.now() < nextAt) return this.scheduleNext();
       action();
       this.scheduleNext();
     }, Math.max(0, nextAt - now));
@@ -155,6 +168,7 @@ export class RoundEngine {
       correctIndex,
       explanation: q.explanation,
       sentAt: new Map(),
+      leftAt: new Map(),
       answers: new Map(),
       results: null,
       participants: 0,
@@ -203,17 +217,22 @@ export class RoundEngine {
     if (msg.clientElapsedMs > serverElapsedMs + CLIENT_TIME_TOLERANCE_MS || msg.clientElapsedMs < MIN_ANSWER_MS) {
       status = 'invalid';
     }
-    if (msg.leftApp) {
+    // 앱을 강제 종료하면 leftApp이 사라지므로, 서버가 본 끊김 이후에 누른 답도 이탈로 봄.
+    // 끊기기 전에 누르고 재접속 후 다시 보낸 답은 이탈이 아님
+    const leftAt = r.leftAt.get(user.id);
+    const leftApp = msg.leftApp || (leftAt !== undefined && msg.clientElapsedMs >= leftAt);
+    if (leftApp) {
       user.awayStreak += 1;
       if (user.awayStreak >= AWAY_ANSWER_VOID_FROM) status = 'away_void';
     } else {
       user.awayStreak = 0;
     }
-    r.answers.set(user.id, { ...msg, serverElapsedMs, status });
+    r.answers.set(user.id, { ...msg, leftApp, serverElapsedMs, status });
     ack(true, null);
   }
 
   private closeRound(r: Round): void {
+    if (r.results) return; // 이미 채점함 — 서버 시각이 뒤로 보정돼도 점수·콤보를 두 번 더하지 않음
     const counted = [...r.answers.entries()].filter(([, a]) => a.status !== 'away_void');
     const correct = counted.filter(([, a]) => a.status === 'correct').sort(([, a], [, b]) => a.clientElapsedMs - b.clientElapsedMs);
     const rankOf = new Map<string, number>();

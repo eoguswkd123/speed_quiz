@@ -71,7 +71,7 @@ export function QuizView({ quiz, onAnswer }: Props) {
               }`
             : '이미 제출한 문제예요'
           : quiz.resumed
-            ? '다시 연결됐어요. 시간은 이어서 흘러요'
+            ? '다시 돌아왔어요. 시간은 이어서 흘러요'
             : '한 번 고르면 바꿀 수 없어요'}
       </ThemedText>
     </View>

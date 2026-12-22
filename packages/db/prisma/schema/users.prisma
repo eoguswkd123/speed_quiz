@@ -28,7 +28,7 @@ enum UserStatus {
 
 /// 사용자 — 앱 이용자 1명당 1행. 탈퇴 신청 7일 후 행 자체를 삭제(파기), 답안은 익명화 (소프트 삭제 금지, 5.2)
 /// [개인정보] player_id, nickname, age_band, install_referrer
-/// CHECK(마이그레이션 SQL): player_id·dev_device 중 하나는 필수, nickname 2~10자·앞뒤 공백 없음
+/// CHECK(마이그레이션 SQL): player_id·dev_device 중 하나는 필수, nickname 2~10자·앞뒤 공백 없음, 탈퇴 유예면 withdrawal_requested_at 필수
 model User {
   /// 사용자ID — DB가 생성하는 시간순 UUID(uuidv7). 다른 테이블은 이 값으로 사용자를 가리킴
   id                    String     @id @default(dbgenerated("uuidv7()")) @db.Uuid

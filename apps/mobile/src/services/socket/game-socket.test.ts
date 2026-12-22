@@ -1,6 +1,6 @@
 import { encodeServer } from '@speed-quiz/protocol';
 
-import { GameSocket, STALE_MS, type SocketStatus } from './game-socket';
+import { CONNECT_TIMEOUT_MS, GameSocket, STALE_MS, type SocketStatus } from './game-socket';
 
 class FakeWebSocket {
   static CONNECTING = 0;
@@ -134,6 +134,41 @@ describe('GameSocket', () => {
     clock = STALE_MS + 1;
     jest.advanceTimersByTime(5_000);
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it('연결·인증이 오래 멈춰 있으면 다시 시도', () => {
+    const { s } = make();
+    s.start('tok');
+    clock = CONNECT_TIMEOUT_MS + 1;
+    jest.advanceTimersByTime(5_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it('인증 시간 초과(4008)는 다시 연결, 업데이트 필요(4010)는 멈춤', () => {
+    const { s } = make();
+    s.start('tok');
+    FakeWebSocket.instances[0].serverOpen();
+    FakeWebSocket.instances[0].serverClose(4008);
+    jest.advanceTimersByTime(1_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    FakeWebSocket.instances[1].serverOpen();
+    FakeWebSocket.instances[1].serverClose(4010);
+    expect(s.status).toBe('stopped');
+  });
+
+  it('받자마자 끊는 서버에는 재접속 간격이 늘어남', () => {
+    const { s } = make();
+    s.start('tok');
+    for (let t = 0; t < 60_000; t += 50) {
+      const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+      if (ws.readyState === FakeWebSocket.CONNECTING) {
+        ws.serverOpen();
+        ws.serverClose(1006);
+      }
+      jest.advanceTimersByTime(50);
+      clock += 50;
+    }
+    expect(FakeWebSocket.instances.length).toBeLessThan(25); // 고치기 전 약 95번
   });
 
   it('stop 후에는 재연결하지 않음', () => {

@@ -1,7 +1,7 @@
 /** 처음 설정 (1회): 닉네임, 연령대, 약관 동의 (기획안 3.3·9.1) */
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { AGE_BAND_LABEL, AgeBandSchema, type AgeBand } from '@speed-quiz/protocol';
+import { AGE_BAND_LABEL, AgeBandSchema, ProfileRequestSchema, type AgeBand } from '@speed-quiz/protocol';
 
 import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
@@ -26,7 +26,7 @@ export default function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const blocked = ageBand === 'under14';
-  const valid = nickname.trim().length >= 2 && nickname.trim().length <= 10 && ageBand !== null && !blocked;
+  const valid = ProfileRequestSchema.shape.nickname.safeParse(nickname).success && ageBand !== null && !blocked;
 
   const submit = async () => {
     if (!token || !ageBand) return;

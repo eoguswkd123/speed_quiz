@@ -3,6 +3,8 @@
  * ping은 여기서 바로 pong으로 답함 (서버의 왕복 지연 측정용, 기획안 9.3).
  */
 import {
+  PROTOCOL_VERSION,
+  WS_CLOSE,
   encodeClient,
   parseServerMessage,
   type ClientData,
@@ -15,11 +17,13 @@ import {
  */
 export type SocketStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'stopped';
 
-/** 서버가 이 코드로 닫으면 재연결하지 않음 (4001 로그인 만료, 4003 탈퇴 유예) */
-const FATAL_CLOSE_CODES = new Set([4001, 4003]);
+/** 서버가 이 코드로 닫으면 재연결하지 않음 */
+const FATAL_CLOSE_CODES = new Set<number>([WS_CLOSE.unauthorized, WS_CLOSE.accountBlocked, WS_CLOSE.updateRequired]);
 const MAX_BACKOFF_MS = 8_000;
-/** 서버는 매 회차(30초)마다 최소 한 번 메시지를 보냄 → 이만큼 조용하면 죽은 연결로 보고 다시 연결 */
-export const STALE_MS = 45_000;
+/** 정상 연결에서 메시지 사이 간격은 길어야 약 21초(문제 직후 접속 → 대기 시작) → 이만큼 조용하면 죽은 연결로 보고 다시 연결 */
+export const STALE_MS = 25_000;
+/** 연결·인증이 이보다 오래 걸리면 다시 시도 */
+export const CONNECT_TIMEOUT_MS = 10_000;
 const WATCHDOG_INTERVAL_MS = 5_000;
 
 export class GameSocket {
@@ -64,8 +68,13 @@ export class GameSocket {
   ensureConnected(): void {
     if (!this.wanted) return;
     if (this.ws && this.ws.readyState <= WebSocket.OPEN && !this.isStale()) return;
+    this.reconnect();
+  }
+
+  /** 지금 연결을 버리고 바로 다시 연결 (열려 있어 보여도 응답이 없을 때) */
+  reconnect(): void {
+    if (!this.wanted) return;
     this.clearRetry();
-    this.retry = 0;
     this.open();
   }
 
@@ -93,7 +102,8 @@ export class GameSocket {
 
   private isStale(): boolean {
     // 연결 중 멈춤, 열렸지만 응답 없음(half-open) 모두 포함
-    return this.ws !== null && this.ws.readyState <= WebSocket.OPEN && this.clock() - this.lastMessageAt > STALE_MS;
+    const limit = this.status === 'open' ? STALE_MS : CONNECT_TIMEOUT_MS;
+    return this.ws !== null && this.ws.readyState <= WebSocket.OPEN && this.clock() - this.lastMessageAt > limit;
   }
 
   private open(): void {
@@ -110,16 +120,18 @@ export class GameSocket {
 
     ws.onopen = () => {
       if (this.ws !== ws) return;
-      this.retry = 0;
       this.lastMessageAt = this.clock();
-      ws.send(encodeClient('auth', { token: this.token! }));
+      ws.send(encodeClient('auth', { token: this.token!, protocolVersion: PROTOCOL_VERSION }));
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws) return; // 교체된 옛 연결의 메시지는 버림
       this.lastMessageAt = this.clock();
       const msg = parseServerMessage(String(e.data));
       if (!msg) return;
-      if (msg.type === 'session.ready') this.setStatus('open');
+      if (msg.type === 'session.ready') {
+        this.retry = 0; // 인증까지 끝나야 성공 — 받자마자 끊는 서버에 계속 빠르게 재접속하지 않게
+        this.setStatus('open');
+      }
       if (msg.type === 'ping') this.send('pong', { id: msg.data.id });
       for (const fn of this.messageListeners) fn(msg);
     };
@@ -144,7 +156,9 @@ export class GameSocket {
   private scheduleReconnect(): void {
     if (!this.wanted) return;
     this.clearRetry();
-    const delay = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.retry) + Math.random() * 250;
+    // 절반은 무작위 → 서버 재시작 때 모든 앱이 같은 순간에 몰리지 않게
+    const base = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.retry);
+    const delay = base / 2 + Math.random() * (base / 2);
     this.retry += 1;
     this.retryTimer = setTimeout(() => this.open(), delay);
   }

@@ -103,6 +103,12 @@ describe('roundReducer', () => {
     expect(questionShownAt(s, 20_016)).toBe(20_016);
   });
 
+  it('백그라운드에서 받은 새 문제는 돌아온 순간이 아니라 받은 순간부터 셈', () => {
+    const s = roundReducer(initialRoundState, { ...server(question(), 20_000), inBackground: true });
+    if (s.phase !== 'quiz') throw new Error('quiz 아님');
+    expect(questionShownAt(s, 28_000)).toBe(20_000);
+  });
+
   it('이미 답하고 나갔다 돌아오면 잠긴 상태로 복원', () => {
     const s = run([server(question({ resumed: true, elapsedMs: 4_000, alreadyAnswered: { choiceIndex: 2 } }))]);
     expect(s).toMatchObject({ answer: { choiceIndex: 2, clientElapsedMs: null, status: 'accepted' } });

@@ -1,7 +1,8 @@
+import { ProfileRequestSchema } from '@speed-quiz/protocol';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { testDb as db, resetTables } from './test/db';
-import { NicknameTakenError, createDevUser, createSession, findUserBySessionToken, hashToken, setProfile } from './users';
+import { NicknameTakenError, Under14Error, createDevUser, createSession, findUserBySessionToken, hashToken, setProfile } from './users';
 
 beforeEach(resetTables);
 afterAll(() => db.$disconnect());
@@ -54,6 +55,28 @@ describe('사용자·세션', () => {
     const u = await createDevUser(db, 'a', null);
     await expect(db.user.update({ where: { id: u.id }, data: { nickname: '가' } })).rejects.toThrow();
     await expect(db.user.update({ where: { id: u.id }, data: { nickname: ' 공백 ' } })).rejects.toThrow();
+  });
+
+  it('만 14세 미만은 저장하지 않음', async () => {
+    const u = await createDevUser(db, 'a', null);
+    await expect(setProfile(db, u.id, '어린이', 'under14')).rejects.toBeInstanceOf(Under14Error);
+    expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).ageBand).toBeNull();
+  });
+
+  it('탈퇴 유예는 탈퇴신청일시가 있어야 함 (없으면 파기 배치에서 빠짐)', async () => {
+    const u = await createDevUser(db, 'a', null);
+    await expect(db.user.update({ where: { id: u.id }, data: { status: 'withdrawal_pending' } })).rejects.toThrow();
+    const ok = await db.user.update({
+      where: { id: u.id },
+      data: { status: 'withdrawal_pending', withdrawalRequestedAt: new Date() },
+    });
+    expect(ok.status).toBe('withdrawal_pending');
+  });
+
+  it('protocol 닉네임 검증은 DB와 같은 기준: 자모가 분리된 한 글자는 거절', () => {
+    const nickname = ProfileRequestSchema.shape.nickname;
+    expect(nickname.safeParse('가'.normalize('NFD')).success).toBe(false);
+    expect(nickname.parse(' 퀴즈왕 '.normalize('NFD'))).toBe('퀴즈왕');
   });
 
   it('updated_at: 생성 시 created_at과 같고, SQL로 직접 수정해도 트리거가 갱신', async () => {

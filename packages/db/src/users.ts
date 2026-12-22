@@ -17,6 +17,13 @@ export class NicknameTakenError extends Error {
   }
 }
 
+/** 만 14세 미만은 이용 불가 → 연령대를 저장하지 않음 (기획안 3.3·5.2) */
+export class Under14Error extends Error {
+  constructor() {
+    super('만 14세 미만은 이용할 수 없어요');
+  }
+}
+
 /** protocol 값('14to18') ↔ Prisma enum(age14to18). DB에는 protocol 값 그대로 저장됨 (@map) */
 const AGE_BAND: Record<ProtocolAgeBand, AgeBand> = {
   under14: AgeBand.under14,
@@ -54,8 +61,9 @@ export async function findUserBySessionToken(db: Db, token: string, now = new Da
  */
 export const normalizeNickname = (raw: string): string => raw.normalize('NFC').trim();
 
-/** 처음 설정: 닉네임·연령대. 닉네임이 겹치면 NicknameTakenError */
+/** 처음 설정: 닉네임·연령대. 닉네임이 겹치면 NicknameTakenError, 만 14세 미만이면 Under14Error */
 export async function setProfile(db: Db, userId: string, nickname: string, ageBand: ProtocolAgeBand): Promise<User> {
+  if (ageBand === 'under14') throw new Under14Error();
   try {
     return await db.user.update({
       where: { id: userId },

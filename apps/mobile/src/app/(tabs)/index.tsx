@@ -20,9 +20,13 @@ export default function GameScreen() {
       <Screen center>
         <View style={styles.stopped}>
           <ThemedText style={styles.center}>
-            {stopReason === 'replaced' ? '다른 기기에서 접속 중이에요.' : '연결이 종료됐어요.'}
+            {stopReason === 'update'
+              ? '새 버전이 나왔어요. 스토어에서 앱을 업데이트해 주세요.'
+              : stopReason === 'replaced'
+                ? '다른 기기에서 접속 중이에요.'
+                : '연결이 종료됐어요.'}
           </ThemedText>
-          <Button title="이 기기에서 계속하기" onPress={reconnect} />
+          {stopReason !== 'update' && <Button title="이 기기에서 계속하기" onPress={reconnect} />}
         </View>
       </Screen>
     );

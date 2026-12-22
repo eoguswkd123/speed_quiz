@@ -115,7 +115,7 @@ export const NoticeSchema = envelope(
 export const ServerErrorSchema = envelope(
   'error',
   z.object({
-    code: z.enum(['unauthorized', 'replaced', 'bad_message', 'suspended', 'withdrawal_pending', 'server_error']),
+    code: z.enum(['unauthorized', 'replaced', 'bad_message', 'suspended', 'withdrawal_pending', 'update_required', 'server_error']),
     message: z.string(),
   }),
 );
@@ -135,7 +135,10 @@ export type ServerMessageOf<T extends ServerMessage['type']> = Extract<ServerMes
 
 // ---------- 앱 → 서버 ----------
 
-export const AuthSchema = envelope('auth', z.object({ token: z.string().min(1) }));
+export const AuthSchema = envelope(
+  'auth',
+  z.object({ token: z.string().min(1), protocolVersion: z.number().int().positive() }),
+);
 
 export const AnswerSchema = envelope(
   'answer',

@@ -35,6 +35,7 @@ export type RoundState =
       receivedAt: number;
       /** 서버가 처음 보낸 뒤 지난 ms (재접속이면 >0) */
       elapsedAtReceipt: number;
+      /** 재접속했거나 백그라운드에서 문제를 받음 → 화면에 뜬 시각이 아니라 보낸 시각부터 셈 */
       resumed: boolean;
       answer: MyAnswer | null;
     }
@@ -47,7 +48,8 @@ export type RoundState =
     };
 
 export type RoundAction =
-  | { kind: 'server'; msg: ServerMessage; at: number }
+  /** inBackground: 메시지를 받을 때 앱이 백그라운드였는지 */
+  | { kind: 'server'; msg: ServerMessage; at: number; inBackground?: boolean }
   | { kind: 'answered'; choiceIndex: number; clientElapsedMs: number };
 
 export const initialRoundState: RoundState = { phase: 'connecting' };
@@ -94,7 +96,7 @@ export function roundReducer(state: RoundState, action: RoundAction): RoundState
         answerWindowMs: d.answerWindowMs,
         receivedAt: at,
         elapsedAtReceipt: d.elapsedMs,
-        resumed: d.resumed,
+        resumed: d.resumed || action.inBackground === true,
         answer,
       };
     }

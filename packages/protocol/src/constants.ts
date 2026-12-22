@@ -3,6 +3,8 @@
  * 비공개 테스트에서 조정할 값은 여기 한 곳만 바꾼다 (기획안 7.3).
  */
 export const PROTOCOL_VERSION = 1;
+/** 서버가 받아 주는 가장 낮은 앱 버전. 옛 앱이 못 읽는 변경을 배포할 때 올림 → 옛 앱은 업데이트 안내를 봄 */
+export const MIN_PROTOCOL_VERSION = 1;
 
 /** 회차 길이. 매 정각 기준 0초·30초에 시작 (하루 2,880회차) */
 export const ROUND_MS = 30_000;
@@ -27,6 +29,18 @@ export const CHOICE_COUNT = 4;
 export const CORRECT_SCORE = 100;
 
 export const WS_PATH = '/ws';
+
+/** 서버가 연결을 닫을 때 쓰는 코드 */
+export const WS_CLOSE = {
+  /** 로그인 만료 → 앱은 로그아웃 */
+  unauthorized: 4001,
+  /** 탈퇴 유예·이용 정지 → 앱은 내 상태를 다시 받음 */
+  accountBlocked: 4003,
+  /** 연결 후 auth가 제시간에 안 옴 (느린 연결) → 앱은 다시 연결 */
+  authTimeout: 4008,
+  /** 앱 버전이 너무 낮음 → 앱은 업데이트 안내 */
+  updateRequired: 4010,
+} as const;
 
 /** 단계 시작 시각 (회차 시작 기준 ms) */
 export const PHASE_OFFSETS = {

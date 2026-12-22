@@ -52,7 +52,8 @@ export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 
 /** PUT /me/profile — 처음 설정 */
 export const ProfileRequestSchema = z.object({
-  nickname: z.string().trim().min(2).max(10),
+  /** 자모가 분리된 한글(NFD)을 합친 뒤 길이를 셈 — DB CHECK와 같은 기준 */
+  nickname: z.string().normalize('NFC').trim().min(2).max(10),
   ageBand: AgeBandSchema,
   agreedToTerms: z.literal(true),
 });

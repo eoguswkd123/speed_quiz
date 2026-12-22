@@ -114,6 +114,7 @@
 |---|---|---|
 | CHECK | `users_identity_check` | CHECK (((player_id IS NOT NULL) OR (dev_device IS NOT NULL))) |
 | CHECK | `users_nickname_check` | CHECK (((nickname IS NULL) OR (((char_length(nickname) >= 2) AND (char_length(nickname) <= 10)) AND (nickname = btrim(nickname))))) |
+| CHECK | `users_withdrawal_check` | CHECK (((status <> 'withdrawal_pending'::user_status) OR (withdrawal_requested_at IS NOT NULL))) |
 | 트리거 | `users_set_updated_at` | CREATE TRIGGER users_set_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
 ## enum 타입 (값 목록)
