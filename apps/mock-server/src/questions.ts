@@ -13,9 +13,7 @@ export const SAMPLE_QUESTIONS: Question[] = [
   { text: '1년은 약 몇 주일까?', choices: ['52주', '48주', '56주', '60주'], answerIndex: 0, explanation: null },
   { text: '바른 맞춤법은?', choices: ['설거지', '설겆이', '설걷이', '설거즈'], answerIndex: 0, explanation: "'설거지'가 표준어" },
   { text: '가는 말이 고와야 ___', choices: ['오는 말이 곱다', '복이 온다', '친구가 는다', '말이 빠르다'], answerIndex: 0, explanation: null },
-  { text: 'ㅅㅈㄷㅇ (조선의 왕)', choices: ['세종대왕', '선조대왕', '성종대왕', '숙종대왕'], answerIndex: 0, explanation: null },
-  { text: "'library'의 뜻은?", choices: ['도서관', '실험실', '박물관', '서점'], answerIndex: 0, explanation: null },
-  { text: '일본의 화폐 단위는?', choices: ['엔', '위안', '원', '바트'], answerIndex: 0, explanation: null },
+  { text: 'ㄱㅇㅇ (동물)', choices: ['고양이', '강아지', '거북이', '구렁이'], answerIndex: 0, explanation: null },
   { text: '세상에서 가장 뜨거운 과일은?', choices: ['천도복숭아', '수박', '망고', '파인애플'], answerIndex: 0, explanation: '천 도(1000℃)' },
   { text: '왕이 넘어지면?', choices: ['킹콩', '왕관', '킹크랩', '왕자'], answerIndex: 0, explanation: '킹(왕) + 콩(넘어지는 소리)' },
 ];
