@@ -22,6 +22,7 @@ const USAGE = `사용법 (사유는 그 사용자의 알림 화면에 그대로 
   pnpm users warn <닉네임> "<사유>"          1차: 경고 + 오늘 점수 취소
   pnpm users suspend <닉네임> 7 "<사유>"     2차: 7일 정지 + 오늘 점수 취소 (3차는 30)
   pnpm users cancel <닉네임>                 가장 최근 경고·정지를 취소 (점수도 돌아옴)
+  pnpm users operator <닉네임> on|off        운영자 지정·해제 (랭킹과 지표에서 빠짐)
   점수를 취소하지 않으려면 warn, suspend 끝에 --keep-scores`;
 
 const kst = (d: Date) => d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
@@ -41,13 +42,13 @@ async function run(db: Db, command: string | undefined, args: string[]): Promise
   }
   const keepScores = args.includes('--keep-scores');
   const [nickname, ...rest] = args.filter((x) => x !== '--keep-scores');
-  if (!nickname || !['show', 'nickname', 'warn', 'suspend', 'cancel'].includes(command ?? '')) throw new Error(USAGE);
+  if (!nickname || !['show', 'nickname', 'warn', 'suspend', 'cancel', 'operator'].includes(command ?? '')) throw new Error(USAGE);
   const user = await findUserByNickname(db, nickname);
   if (!user) throw new Error(`'${nickname}' 사용자를 찾지 못했습니다`);
 
   if (command === 'show') {
     const until = user.suspendedUntil ? ` (${kst(user.suspendedUntil)}까지)` : '';
-    console.log(`${user.nickname}: ${USER_STATUS_LABEL[user.status]}${until}, 가입 ${kst(user.createdAt)}`);
+    console.log(`${user.nickname}: ${USER_STATUS_LABEL[user.status]}${until}${user.isOperator ? ', 운영자' : ''}, 가입 ${kst(user.createdAt)}`);
     const stats = await playStats(db, user.id);
     if (stats.length) printStats(stats);
     else console.log('최근 7일 동안 낸 답 없음');
@@ -57,6 +58,12 @@ async function run(db: Db, command: string | undefined, args: string[]): Promise
       console.log(`- ${kst(s.createdAt)} ${title}\n    ${body.replaceAll('\n', '\n    ')}`);
     }
     return;
+  }
+  if (command === 'operator') {
+    if (rest[0] !== 'on' && rest[0] !== 'off') throw new Error('on 또는 off를 적어 주세요. 예: pnpm users operator 닉네임 on');
+    const isOperator = rest[0] === 'on';
+    await db.user.update({ where: { id: user.id }, data: { isOperator } });
+    return console.log(`${user.nickname}: ${isOperator ? '운영자로 지정. 랭킹과 앞으로 집계할 지표에서 빠집니다' : '운영자 해제'}`);
   }
   if (command === 'cancel') {
     const canceled = await cancelLastSanction(db, user.id);

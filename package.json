@@ -12,6 +12,7 @@
     "questions": "pnpm --filter @speed-quiz/server questions",
     "users": "pnpm --filter @speed-quiz/server users",
     "notices": "pnpm --filter @speed-quiz/server notices",
+    "stats": "pnpm --filter @speed-quiz/server stats",
     "mock": "pnpm --filter @speed-quiz/mock-server dev",
     "mobile": "pnpm --filter mobile start"
   }

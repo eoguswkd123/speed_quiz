@@ -10,6 +10,7 @@
     "questions": "tsx src/questions.ts",
     "users": "tsx src/users.ts",
     "notices": "tsx src/notices.ts",
+    "stats": "tsx src/stats.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

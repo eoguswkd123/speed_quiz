@@ -8,6 +8,8 @@
 | 테이블 | 논리명 | 설명 |
 |---|---|---|
 | [answers](#answers) | 답안 | 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100) |
+| [daily_metric_breakdowns](#daily_metric_breakdowns) | 일별지표분포 | 일별지표를 연령대·유입 경로별로 나눈 인원 수 |
+| [daily_metrics](#daily_metrics) | 일별지표 | 하루(한국 시간) 1행. 다음 날 0시 5분 이후 배치가 저장 |
 | [notices](#notices) | 공지 | 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제 |
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
 | [question_reports](#question_reports) | 문제신고 | 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5) |
@@ -43,6 +45,47 @@
 | CHECK | `answers_away_void_check` | CHECK ( CASE     WHEN (status = 'away_void'::answer_status) THEN ((choice_no IS NULL) AND (client_elapsed_ms IS NULL) AND has_left_app)     ELSE ((choice_no IS NOT NULL) AND (client_elapsed_ms IS NOT NULL)) END) |
 | CHECK | `answers_combo_check` | CHECK ( CASE     WHEN (status = 'correct'::answer_status) THEN ((combo >= 1) AND (combo_ms_sum >= client_elapsed_ms))     ELSE ((combo = 0) AND (combo_ms_sum = 0)) END) |
 | CHECK | `answers_values_check` | CHECK ((((choice_no >= 1) AND (choice_no <= 4)) AND (client_elapsed_ms >= 0) AND (server_elapsed_ms >= 0) AND (rtt_ms >= 0))) |
+
+## daily_metric_breakdowns
+**일별지표분포** — 일별지표를 연령대·유입 경로별로 나눈 인원 수
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 일별지표분포ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `metric_date` | 기준일 | date | N |  | UK, FK→daily_metrics.metric_date | daily_metrics.metric_date |
+| 3 | `dimension` | 지표구분 | metric_dimension | N |  | UK | 연령대 / 유입 경로 |
+| 4 | `value` | 구분값 | text | N |  | UK | 19to39, google-play 등 |
+| 5 | `weekly_active_users` | 주간이용자수 | integer | N |  |  | 기준일까지 7일 동안 1문제 이상 답한 사람 |
+| 6 | `new_users` | 신규이용자수 | integer | N |  |  | 기준일에 처음 답한 사람 |
+| 7 | `returned_users` | 재방문자수 | integer | N | 0 |  | 그 신규 이용자 중 7일 안에 다시 답한 사람 |
+| 8 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |
+| 9 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `daily_metric_breakdowns_metric_date_fkey` | FOREIGN KEY (metric_date) REFERENCES daily_metrics(metric_date) ON UPDATE CASCADE ON DELETE CASCADE |
+| CHECK | `daily_metric_breakdowns_values_check` | CHECK (((returned_users >= 0) AND (returned_users <= new_users))) |
+| 트리거 | `daily_metric_breakdowns_set_updated_at` | CREATE TRIGGER daily_metric_breakdowns_set_updated_at BEFORE UPDATE ON public.daily_metric_breakdowns FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
+
+## daily_metrics
+**일별지표** — 하루(한국 시간) 1행. 다음 날 0시 5분 이후 배치가 저장
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 일별지표ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `metric_date` | 기준일 | date | N |  | UK | 한국 시간 날짜 |
+| 3 | `weekly_active_users` | 주간이용자수 | integer | N |  |  | WAU. 기준일까지 7일 동안 1문제 이상 답한 사람. 주차별 값은 그 주 마지막 날의 값 |
+| 4 | `peak_hour` | 피크시각 | smallint | Y |  |  | 답이 가장 많았던 1시간의 시작 시(0~23). 답이 없던 날은 null |
+| 5 | `peak_avg_participants` | 피크평균참여자수 | double precision | N |  |  | 피크 1시간의 문제당 평균 참여자 수 |
+| 6 | `new_users` | 신규이용자수 | integer | N |  |  | 기준일에 처음 답한 사람 (D0) |
+| 7 | `returned_users` | 재방문자수 | integer | N | 0 |  | 그 신규 이용자 중 다음 날부터 7일 안(D1~D7)에 다시 답한 사람. 매일 갱신하고 7일이 지나면 확정 |
+| 8 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |
+| 9 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| CHECK | `daily_metrics_values_check` | CHECK ((((returned_users >= 0) AND (returned_users <= new_users)) AND ((peak_hour >= 0) AND (peak_hour <= 23)))) |
+| 트리거 | `daily_metrics_set_updated_at` | CREATE TRIGGER daily_metrics_set_updated_at BEFORE UPDATE ON public.daily_metrics FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
 ## notices
 **공지** — 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제
@@ -244,6 +287,8 @@
 | `category_group` | 카테고리그룹 | `general` | 상식 — 전체의 80% 이상 (맞춤법·속담·초성 포함) |
 |  |  | `nonsense` | 넌센스 — 전체의 20% 이내 |
 |  |  | `calculation` | 계산 — 암산 (프로그램 생성) |
+| `metric_dimension` | 지표구분 | `age_band` | 연령대 — 값은 users.age_band와 같음. 없으면 unknown |
+|  |  | `referrer` | 유입 경로 — 설치 링크의 utm_source. 경로 정보가 없으면 unknown, utm_source가 없으면 other |
 | `question_review_status` | 검수상태 | `pending` | 검수 대기 — 등록 직후 |
 |  |  | `approved` | 승인 — 출제 대상. 자동 생성 카테고리는 등록 즉시 승인 |
 |  |  | `rejected` | 탈락 — 지우지 않고 남김 (AI가 같은 문제를 다시 만들면 알아보기 위해) |

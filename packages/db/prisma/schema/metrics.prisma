@@ -1,0 +1,66 @@
+// 지표 집계 — 기획안 2.2, 7.1, 9.4
+// 인원 수만 저장하므로 탈퇴로 사용자 정보를 파기해도 남음 (5.2). 운영자 계정은 모든 지표에서 제외
+
+/// 지표구분
+enum MetricDimension {
+  /// 연령대 — 값은 users.age_band와 같음. 없으면 unknown
+  age_band
+  /// 유입 경로 — 설치 링크의 utm_source. 경로 정보가 없으면 unknown, utm_source가 없으면 other
+  referrer
+
+  @@map("metric_dimension")
+}
+
+/// 일별지표 — 하루(한국 시간) 1행. 다음 날 0시 5분 이후 배치가 저장
+/// CHECK(마이그레이션 SQL): 재방문자수 ≤ 신규이용자수, 피크시각 0~23
+model DailyMetric {
+  /// 일별지표ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id                  String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 기준일 — 한국 시간 날짜
+  metricDate          DateTime @unique @map("metric_date") @db.Date
+  /// 주간이용자수 — WAU. 기준일까지 7일 동안 1문제 이상 답한 사람. 주차별 값은 그 주 마지막 날의 값
+  weeklyActiveUsers   Int      @map("weekly_active_users")
+  /// 피크시각 — 답이 가장 많았던 1시간의 시작 시(0~23). 답이 없던 날은 null
+  peakHour            Int?     @map("peak_hour") @db.SmallInt
+  /// 피크평균참여자수 — 피크 1시간의 문제당 평균 참여자 수
+  peakAvgParticipants Float    @map("peak_avg_participants")
+  /// 신규이용자수 — 기준일에 처음 답한 사람 (D0)
+  newUsers            Int      @map("new_users")
+  /// 재방문자수 — 그 신규 이용자 중 다음 날부터 7일 안(D1~D7)에 다시 답한 사람. 매일 갱신하고 7일이 지나면 확정
+  returnedUsers       Int      @default(0) @map("returned_users")
+  /// 생성일시
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  breakdowns DailyMetricBreakdown[]
+
+  @@map("daily_metrics")
+}
+
+/// 일별지표분포 — 일별지표를 연령대·유입 경로별로 나눈 인원 수
+/// CHECK(마이그레이션 SQL): 재방문자수 ≤ 신규이용자수
+model DailyMetricBreakdown {
+  /// 일별지표분포ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 기준일 — daily_metrics.metric_date
+  metricDate        DateTime        @map("metric_date") @db.Date
+  metric            DailyMetric     @relation(fields: [metricDate], references: [metricDate], onDelete: Cascade)
+  /// 지표구분 — 연령대 / 유입 경로
+  dimension         MetricDimension
+  /// 구분값 — 19to39, google-play 등
+  value             String
+  /// 주간이용자수 — 기준일까지 7일 동안 1문제 이상 답한 사람
+  weeklyActiveUsers Int             @map("weekly_active_users")
+  /// 신규이용자수 — 기준일에 처음 답한 사람
+  newUsers          Int             @map("new_users")
+  /// 재방문자수 — 그 신규 이용자 중 7일 안에 다시 답한 사람
+  returnedUsers     Int             @default(0) @map("returned_users")
+  /// 생성일시
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([metricDate, dimension, value])
+  @@map("daily_metric_breakdowns")
+}

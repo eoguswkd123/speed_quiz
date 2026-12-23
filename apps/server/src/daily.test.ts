@@ -1,5 +1,5 @@
-/** 하루 배치: 켤 때 오늘 남은 계획, 밤 11시 50분에 내일 계획 */
-import { seedQuestions } from '@speed-quiz/db';
+/** 하루 배치: 켤 때 오늘 남은 계획, 밤 11시 50분에 내일 계획, 0시 5분에 어제 지표 */
+import { finishRound, prepareRound, seedQuestions } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -37,6 +37,25 @@ it('실패하면 다음 확인 때 다시 시도', async () => {
   expect(await db.round.count()).toBe(0);
   await daily.check();
   expect(await db.round.count()).toBe(39);
+  broken.mockRestore();
+  errors.mockRestore();
+});
+
+it('0시 5분에 어제 지표를 한 번 집계. 실패하면 다시 시도하고, 출제 계획은 따로 진행', async () => {
+  const daily = new DailyBatch(db);
+  const round = await prepareRound(db, new Date('2026-12-23T23:59:30+09:00'));
+  await finishRound(db, round!.id, []);
+  vi.setSystemTime(Date.parse('2026-12-24T00:04:59+09:00'));
+  await daily.check();
+  expect(await db.dailyMetric.count()).toBe(0);
+
+  vi.setSystemTime(Date.parse('2026-12-24T00:05:00+09:00'));
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const broken = vi.spyOn(db, '$transaction').mockRejectedValueOnce(new Error('DB 끊김'));
+  await daily.check();
+  expect(await db.dailyMetric.count()).toBe(0);
+  await daily.check();
+  expect(await db.dailyMetric.findMany()).toMatchObject([{ metricDate: new Date('2026-12-23'), weeklyActiveUsers: 0 }]);
   broken.mockRestore();
   errors.mockRestore();
 });
