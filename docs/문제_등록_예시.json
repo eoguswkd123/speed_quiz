@@ -1,0 +1,38 @@
+[
+  {
+    "category": "geography",
+    "difficulty": 3,
+    "text": "호주의 수도는?",
+    "choices": ["캔버라", "시드니", "멜버른", "퍼스"],
+    "answerNo": 1,
+    "explanation": null,
+    "aiReason": "호주 연방 정부 누리집. 가장 큰 도시는 시드니지만 수도는 캔버라"
+  },
+  {
+    "category": "spelling",
+    "difficulty": 3,
+    "text": "바른 맞춤법은?",
+    "choices": ["설거지", "설겆이", "설걷이", "설거즈"],
+    "answerNo": 1,
+    "explanation": "'설거지'가 표준어",
+    "aiReason": "표준국어대사전 '설거지' 표제어. '설겆이'는 비표준어"
+  },
+  {
+    "category": "chosung",
+    "difficulty": 2,
+    "text": "ㄱㅇㅇ (동물)",
+    "choices": ["고양이", "강아지", "거북이", "구렁이"],
+    "answerNo": 1,
+    "explanation": null,
+    "aiReason": "고양이의 초성은 ㄱㅇㅇ. 강아지 ㄱㅇㅈ, 거북이 ㄱㅂㅇ, 구렁이 ㄱㄹㅇ"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 2,
+    "text": "세상에서 가장 뜨거운 과일은?",
+    "choices": ["천도복숭아", "수박", "망고", "파인애플"],
+    "answerNo": 1,
+    "explanation": "천 도(1000℃)",
+    "aiReason": "'천도'를 온도 1000도로 읽는 말장난. 다른 보기는 온도와 관련 없음"
+  }
+]

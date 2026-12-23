@@ -9,6 +9,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "game": "pnpm --filter @speed-quiz/server dev",
+    "questions": "pnpm --filter @speed-quiz/server questions",
     "mock": "pnpm --filter @speed-quiz/mock-server dev",
     "mobile": "pnpm --filter mobile start"
   }
