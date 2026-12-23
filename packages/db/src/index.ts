@@ -5,5 +5,7 @@ export * from './rankings';
 export * from './seed';
 export * from './question-import';
 export * from './question-math';
+export { planDay, replanToday } from './plan';
+export * from './maintenance';
 export type { User, Session, Question, QuestionCategory, Round, Answer } from './generated/prisma/client';
 export { AnswerStatus, RoundStatus, UserStatus, CategoryGroup, QuestionReviewStatus, QuestionServeStatus } from './generated/prisma/client';

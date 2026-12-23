@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os';
 import { createDb } from '@speed-quiz/db';
 
 import { createApp } from './app';
+import { DailyBatch } from './daily';
 import { RoundEngine } from './engine';
 import { log, logError } from './log';
 
@@ -15,6 +16,8 @@ const port = Number(process.env['PORT'] ?? 8787);
 const allowDevLogin = process.env['ALLOW_DEV_LOGIN'] === 'true' && process.env['NODE_ENV'] !== 'production';
 
 const db = createDb(url);
+const daily = new DailyBatch(db);
+await daily.start(); // 회차를 시작하기 전에 오늘 계획부터
 const engine = new RoundEngine(db);
 await engine.start();
 
@@ -34,6 +37,7 @@ async function shutdown(): Promise<void> {
   setTimeout(() => process.exit(1), 10_000).unref(); // DB가 응답하지 않아도 끝나게
   try {
     await engine.stop();
+    await daily.stop();
     await db.$disconnect();
   } catch (e) {
     logError('종료', e);

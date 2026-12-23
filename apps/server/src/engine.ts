@@ -12,6 +12,7 @@ import {
   getRanking,
   kstDayStart,
   loadProgress,
+  markServed,
   prepareRound,
   type Db,
   type PlayerProgress,
@@ -257,6 +258,7 @@ export class RoundEngine {
       conn.send(question);
     }
     log(`문제 "${r.text}" → ${this.connections.size}명`);
+    this.enqueue('출제 시각 기록', () => markServed(this.db, r.id));
   }
 
   answer(userId: string, msg: ClientMessageOf<'answer'>['data'], conn: Connection): void {

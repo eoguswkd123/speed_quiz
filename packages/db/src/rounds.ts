@@ -18,7 +18,8 @@ export interface PreparedRound {
   explanation: string | null;
 }
 
-function shuffledOrder(): number[] {
+/** 보기 순서 섞기: 화면 위치별 원래 보기 번호 */
+export function shuffledOrder(): number[] {
   const order = [1, 2, 3, 4];
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -27,25 +28,32 @@ function shuffledOrder(): number[] {
   return order;
 }
 
+/** 계획에 없을 때 낼 문제: 가장 오래 안 나온 것 */
+async function pickQuestion(db: Db): Promise<string | null> {
+  const [pick] = await db.$queryRaw<{ id: string }[]>`
+    SELECT q.id FROM questions q JOIN question_categories c ON c.code = q.category_code
+    WHERE q.review_status = 'approved' AND q.serve_status = 'available' AND c.is_active
+    ORDER BY q.last_served_at NULLS FIRST, random()
+    LIMIT 1`;
+  return pick?.id ?? null;
+}
+
 /**
- * startsAt에 시작할 회차를 준비. 이미 예정된 회차가 있으면 그대로 쓰고,
- * 없으면 가장 오래 안 나온 문제를 골라 만듦. 낼 문제가 없으면 null.
+ * startsAt에 시작할 회차를 준비. 출제 계획(plan.ts)에 있으면 그대로 쓰고, 없으면 문제를 골라 만듦.
+ * 계획한 뒤 출제가 중지된 문제면 다른 문제로 바꿈. 낼 문제가 없으면 null.
  */
 export async function prepareRound(db: Db, startsAt: Date): Promise<PreparedRound | null> {
-  let round = await db.round.findUnique({ where: { startsAt }, include: { question: true } });
-  if (!round) {
-    const [pick] = await db.$queryRaw<{ id: string }[]>`
-      SELECT q.id FROM questions q JOIN question_categories c ON c.code = q.category_code
-      WHERE q.review_status = 'approved' AND q.serve_status = 'available' AND c.is_active
-      ORDER BY q.last_served_at NULLS FIRST, random()
-      LIMIT 1`;
-    if (!pick) return null;
-    round = await db.round.create({
-      data: { startsAt, questionId: pick.id, choiceOrder: shuffledOrder() },
-      include: { question: true },
-    });
+  const include = { question: { include: { category: true } } };
+  let round = await db.round.findUnique({ where: { startsAt }, include });
+  if (round && round.status !== RoundStatus.scheduled) return null;
+  const planned = round?.question;
+  if (!round || planned?.reviewStatus !== 'approved' || planned.serveStatus !== 'available' || !planned.category.isActive) {
+    const questionId = await pickQuestion(db);
+    if (!questionId) return null;
+    round = round
+      ? await db.round.update({ where: { id: round.id }, data: { questionId }, include })
+      : await db.round.create({ data: { startsAt, questionId, choiceOrder: shuffledOrder() }, include });
   }
-  if (round.status !== RoundStatus.scheduled) return null;
 
   const q = round.question;
   const original = [q.choice1, q.choice2, q.choice3, q.choice4];
@@ -99,22 +107,22 @@ export async function finishRound(db: Db, roundId: string, answers: RoundAnswer[
   });
 }
 
+/** 문제를 공개한 직후 최종출제일시를 기록. 결과를 저장하기 전에 서버가 꺼져도 보여 준 문제인지 알 수 있음 */
+export async function markServed(db: Db, roundId: string): Promise<void> {
+  await db.$executeRaw`
+    UPDATE questions q SET last_served_at = r.starts_at
+    FROM rounds r WHERE r.id = ${roundId}::uuid AND q.id = r.question_id`;
+}
+
 /**
- * 서버 시작 시 1회: 시작 시각이 지났는데 결과가 없는 회차를 중단 처리 (기획안 9.3 서버 재시작).
- * 이미 보여 줬을 수 있는 문제이므로 최종출제일시도 갱신해 바로 다시 나오지 않게 함.
- * 자정에 하루치를 미리 넣는 배치가 생기면, 서버가 꺼져 있어 시작도 못 한 회차는 빼도록 고칠 것.
+ * 서버 시작 시 1회: 문제를 보여 줬는데 결과가 없는 회차를 중단 처리 (기획안 9.3 서버 재시작).
+ * 서버가 꺼져 있어 보여 주지 못한 회차는 예정으로 남겨 둠 (RoundStatus.scheduled 설명 참고).
  */
-export async function abortUnfinishedRounds(db: Db, now: Date): Promise<number> {
-  return db.$transaction(async (tx) => {
-    await tx.$executeRaw`
-      UPDATE questions q SET last_served_at = GREATEST(q.last_served_at, r.starts_at)
-      FROM rounds r WHERE r.question_id = q.id AND r.status = 'scheduled' AND r.starts_at <= ${now}`;
-    const { count } = await tx.round.updateMany({
-      where: { status: RoundStatus.scheduled, startsAt: { lte: now } },
-      data: { status: RoundStatus.aborted },
-    });
-    return count;
-  });
+export function abortUnfinishedRounds(db: Db, now: Date): Promise<number> {
+  return db.$executeRaw`
+    UPDATE rounds r SET status = 'aborted'
+    FROM questions q WHERE q.id = r.question_id AND r.status = 'scheduled'
+      AND r.starts_at <= ${now} AND q.last_served_at = r.starts_at`;
 }
 
 export interface PlayerProgress {
