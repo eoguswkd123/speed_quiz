@@ -125,7 +125,8 @@ model Question {
   /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
   updatedAt            DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  rounds Round[]
+  rounds  Round[]
+  reports QuestionReport[]
 
   /// 문제내용 + 보기 4개가 모두 같은 문제는 중복 등록 금지
   @@unique([questionText, choice1, choice2, choice3, choice4], map: "questions_content_key")

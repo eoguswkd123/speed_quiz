@@ -2,7 +2,7 @@
 //   users.prisma      사용자·세션 (1단계)
 //   questions.prisma  문제카테고리·문제 (2단계)
 //   rounds.prisma     회차·답안 (2단계)
-//   (예정) moderation.prisma
+//   moderation.prisma 문제 신고 (제재·공지는 예정)
 //
 // 규칙: docs/DB_표준.md / 전체 표: docs/DB_테이블정의서.md (pnpm --filter @speed-quiz/db db:docs)
 // 변경 절차: *.prisma 수정 → pnpm --filter @speed-quiz/db db:migrate --name <설명> → SQL 리뷰 → db:docs → 커밋

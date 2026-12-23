@@ -1,6 +1,6 @@
 /**
  * 개발용 가짜 게임 서버. 실제 서버가 생기기 전에 앱의 화면·타이머·재연결을 검증하는 용도.
- * - REST: /auth/dev, /me, /me/profile, /rankings/:type, /me/withdraw(-cancel)
+ * - REST: /auth/dev, /me, /me/profile, /rankings/:type, /me/withdraw(-cancel), /reports
  * - WebSocket: /ws (packages/protocol 메시지)
  * 실행: pnpm mock  (PORT 기본 8787)
  */
@@ -13,6 +13,7 @@ import {
   MIN_PROTOCOL_VERSION,
   ProfileRequestSchema,
   RankingTypeSchema,
+  ReportRequestSchema,
   WS_CLOSE,
   WS_PATH,
   encodeServer,
@@ -85,6 +86,13 @@ const server = createServer(async (req, res) => {
     if (route === 'POST /me/withdraw-cancel') {
       user.status = 'active';
       return json(res, 200, toMe(user));
+    }
+
+    if (route === 'POST /reports') {
+      const body = ReportRequestSchema.safeParse(await readBody(req));
+      if (!body.success) return json(res, 400, { error: 'bad_request', message: body.error.message });
+      log(`문제 신고 ${body.data.roundId} (${body.data.reason})`);
+      return json(res, 200, { ok: true });
     }
 
     const m = url.pathname.match(/^\/rankings\/(\w+)$/);

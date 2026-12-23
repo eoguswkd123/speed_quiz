@@ -1,0 +1,54 @@
+// 문제 신고 — 기획안 5.2, 8.4, 8.5. 제재·공지 테이블도 여기에 추가할 예정
+
+/// 신고사유
+enum ReportReason {
+  /// 문제 오류 — 정답이 틀렸거나 정답이 둘 이상
+  error
+  /// 부적절한 내용
+  inappropriate
+
+  @@map("report_reason")
+}
+
+/// 신고상태
+enum ReportStatus {
+  /// 확인 대기 — 같은 문제에 3건 쌓이면 출제를 멈춤
+  pending
+  /// 인정 — 문제를 삭제하거나 정답을 고침
+  accepted
+  /// 문제없음
+  dismissed
+
+  @@map("report_status")
+}
+
+/// 문제신고 — 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5)
+/// CHECK(마이그레이션 SQL): 처리가 끝나면 처리일시 필수, 사용자ID는 null
+model QuestionReport {
+  /// 신고ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id         String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 문제ID — questions.id
+  questionId String       @map("question_id") @db.Uuid
+  question   Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  /// 회차ID — rounds.id. 신고한 화면의 회차
+  roundId    String       @map("round_id") @db.Uuid
+  round      Round        @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  /// 사용자ID — [개인정보] users.id. 처리가 끝나거나 탈퇴로 파기되면 null (익명화, 기획안 5.2)
+  userId     String?      @map("user_id") @db.Uuid
+  user       User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// 신고사유 — 문제 오류 / 부적절한 내용
+  reason     ReportReason
+  /// 신고상태 — 확인 대기 / 인정 / 문제없음
+  status     ReportStatus @default(pending)
+  /// 처리일시 — 확인을 끝낸 시각. 대기 중이면 null
+  resolvedAt DateTime?    @map("resolved_at") @db.Timestamptz(3)
+  /// 생성일시 — 신고한 시각
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([questionId, userId])
+  @@index([roundId])
+  @@index([userId])
+  @@map("question_reports")
+}

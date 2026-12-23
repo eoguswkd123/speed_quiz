@@ -1,12 +1,15 @@
 /** 결과 단계: 정답, 내 점수·답안 시간·문제 순위, 참여자 수, 콤보 (기획안 8.1·9.1) */
 import * as Haptics from 'expo-haptics';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { PHASE_OFFSETS, ROUND_MS, type ResultStatus } from '@speed-quiz/protocol';
+import { PHASE_OFFSETS, REPORT_REASON_LABEL, ROUND_MS, type ReportReason, type ResultStatus } from '@speed-quiz/protocol';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
+import { errorMessage } from '@/services/api/client';
+import { reportQuestion } from '@/services/api/endpoints';
+import { useSession } from '@/stores/session';
 
 import { ChoiceButton, type ChoiceTone } from './choice-button';
 import { Countdown } from './countdown';
@@ -77,14 +80,44 @@ export function ResultView({ view }: { view: Result }) {
       </ThemedText>
       <Countdown deadline={view.deadline} totalMs={ROUND_MS - PHASE_OFFSETS.close} compact showBar={false} />
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => Alert.alert('문제 신고', '신고 기능은 실제 서버 연결 후 동작해요 (기획안 8.5)')}>
-        <ThemedText type="small" themeColor="textSecondary" style={[styles.center, styles.report]}>
-          문제 신고
-        </ThemedText>
-      </Pressable>
+      <ReportButton roundId={result.roundId} />
     </View>
+  );
+}
+
+const REPORT_TEXT = { idle: '문제 신고', sending: '신고하는 중…', done: '신고했어요. 확인할게요' };
+
+/** 문제 신고 (기획안 2.4·8.5). 한 회차에 한 번 */
+function ReportButton({ roundId }: { roundId: string }) {
+  const token = useSession((s) => s.token);
+  const [state, setState] = useState<keyof typeof REPORT_TEXT>('idle');
+
+  async function send(reason: ReportReason) {
+    if (!token) return;
+    setState('sending');
+    try {
+      await reportQuestion(token, { roundId, reason });
+      setState('done');
+    } catch (e) {
+      setState('idle');
+      Alert.alert('신고하지 못했어요', errorMessage(e));
+    }
+  }
+
+  // Android 알림창은 버튼을 3개까지만 보여 줌
+  const ask = () =>
+    Alert.alert('문제 신고', '어떤 점이 잘못됐나요?', [
+      { text: '취소', style: 'cancel' },
+      { text: REPORT_REASON_LABEL.inappropriate, onPress: () => void send('inappropriate') },
+      { text: REPORT_REASON_LABEL.error, onPress: () => void send('error') },
+    ]);
+
+  return (
+    <Pressable accessibilityRole="button" disabled={state !== 'idle'} onPress={ask}>
+      <ThemedText type="small" themeColor="textSecondary" style={[styles.center, styles.report, state === 'idle' && styles.link]}>
+        {REPORT_TEXT[state]}
+      </ThemedText>
+    </Pressable>
   );
 }
 
@@ -108,5 +141,6 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 16, padding: 16 },
   stat: { alignItems: 'center', gap: 2 },
   statValue: { fontVariant: ['tabular-nums'] },
-  report: { textDecorationLine: 'underline', paddingVertical: 8 },
+  report: { paddingVertical: 8 },
+  link: { textDecorationLine: 'underline' },
 });

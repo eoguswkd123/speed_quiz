@@ -124,7 +124,7 @@ packages/db/prisma/
     users.prisma      사용자·세션
     questions.prisma  문제카테고리·문제 (문제 은행 — 관리 웹이 주로 씀)
     rounds.prisma     회차·답안 (게임 서버가 계속 씀)
-    (예정) moderation.prisma (신고·제재·공지)
+    moderation.prisma 문제 신고 (제재·공지는 예정)
   migrations/         자동 생성 SQL (커밋)
 ```
 테이블 묶음별로 파일을 나눔. 고칠 묶음의 파일만 열면 됨

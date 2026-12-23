@@ -9,6 +9,7 @@
 |---|---|---|
 | [answers](#answers) | 답안 | 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100) |
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
+| [question_reports](#question_reports) | 문제신고 | 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5) |
 | [questions](#questions) | 문제 | 문제 1개당 1행. AI 생성 → 1인 검수 → 승인되면 출제 대상 (기획안 8.5) |
 | [rounds](#rounds) | 회차 | 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5) |
 | [sessions](#sessions) | 로그인세션 | 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제 |
@@ -60,6 +61,29 @@
 | CHECK | `question_categories_code_check` | CHECK ((code ~ '^[a-z][a-z0-9_]*$'::text)) |
 | CHECK | `question_categories_sort_order_check` | CHECK ((sort_order >= 0)) |
 | 트리거 | `question_categories_set_updated_at` | CREATE TRIGGER question_categories_set_updated_at BEFORE UPDATE ON public.question_categories FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
+
+## question_reports
+**문제신고** — 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5)
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 신고ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `question_id` | 문제ID | uuid | N |  | UK, FK→questions.id | questions.id |
+| 3 | `round_id` | 회차ID | uuid | N |  | IDX, FK→rounds.id | rounds.id. 신고한 화면의 회차 |
+| 4 | `user_id` | 사용자ID | uuid | Y |  | IDX, UK, FK→users.id | [개인정보] users.id. 처리가 끝나거나 탈퇴로 파기되면 null (익명화, 기획안 5.2) |
+| 5 | `reason` | 신고사유 | report_reason | N |  |  | 문제 오류 / 부적절한 내용 |
+| 6 | `status` | 신고상태 | report_status | N | 'pending'::report_status |  | 확인 대기 / 인정 / 문제없음 |
+| 7 | `resolved_at` | 처리일시 | timestamptz(3) | Y |  |  | 확인을 끝낸 시각. 대기 중이면 null |
+| 8 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 신고한 시각 |
+| 9 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `question_reports_question_id_fkey` | FOREIGN KEY (question_id) REFERENCES questions(id) ON UPDATE CASCADE ON DELETE RESTRICT |
+| 외래 키 | `question_reports_round_id_fkey` | FOREIGN KEY (round_id) REFERENCES rounds(id) ON UPDATE CASCADE ON DELETE RESTRICT |
+| 외래 키 | `question_reports_user_id_fkey` | FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL |
+| CHECK | `question_reports_resolved_check` | CHECK ( CASE     WHEN (status = 'pending'::report_status) THEN (resolved_at IS NULL)     ELSE ((resolved_at IS NOT NULL) AND (user_id IS NULL)) END) |
+| 트리거 | `question_reports_set_updated_at` | CREATE TRIGGER question_reports_set_updated_at BEFORE UPDATE ON public.question_reports FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
 ## questions
 **문제** — 문제 1개당 1행. AI 생성 → 1인 검수 → 승인되면 출제 대상 (기획안 8.5)
@@ -192,6 +216,11 @@
 | `question_serve_status` | 출제상태 | `available` | 출제 가능 |
 |  |  | `paused` | 출제 중지 — 신고 3건, 정답률 95% 이상 또는 10% 미만 → 확인 후 available 또는 deleted |
 |  |  | `deleted` | 삭제 — 출제 기록(회차·답안)이 연결돼 있어 행은 남기고 표시만 (소프트 삭제) |
+| `report_reason` | 신고사유 | `error` | 문제 오류 — 정답이 틀렸거나 정답이 둘 이상 |
+|  |  | `inappropriate` | 부적절한 내용 |
+| `report_status` | 신고상태 | `pending` | 확인 대기 — 같은 문제에 3건 쌓이면 출제를 멈춤 |
+|  |  | `accepted` | 인정 — 문제를 삭제하거나 정답을 고침 |
+|  |  | `dismissed` | 문제없음 |
 | `round_status` | 회차상태 | `scheduled` | 예정 — 자정 배치가 미리 정해 둔 회차. 서버가 멈춰 있던 회차는 시각이 지나도 예정으로 남음 |
 |  |  | `finished` | 완료 — 채점하고 결과를 저장함. 점수·랭킹에 들어가는 유일한 상태 |
 |  |  | `aborted` | 중단 — 진행 중 서버가 재시작됨 (기획안 9.3) |

@@ -8,6 +8,7 @@ import {
   findOrCreateDevUser,
   findUserBySessionToken,
   getRanking,
+  reportQuestion,
   requestWithdrawal,
   setProfile,
   touchLastSeen,
@@ -19,6 +20,7 @@ import {
   MIN_PROTOCOL_VERSION,
   ProfileRequestSchema,
   RankingTypeSchema,
+  ReportRequestSchema,
   WS_CLOSE,
   WS_PATH,
   encodeServer,
@@ -40,6 +42,7 @@ const MAX_BODY_BYTES = 10_000;
 const MAX_WS_MESSAGE_BYTES = 4_000;
 const AUTH_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 30_000;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const toMe = (u: User): Me => ({ id: u.id, nickname: u.nickname, onboarded: u.nickname !== null, status: u.status });
 
@@ -106,6 +109,17 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
       return toMe(updated);
     }
     if (route === 'POST /me/withdraw-cancel') return toMe(await cancelWithdrawal(db, user.id));
+
+    if (route === 'POST /reports') {
+      if (user.status !== 'active') throw new HttpError(403, 'forbidden', '지금은 신고할 수 없어요');
+      const body = ReportRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new HttpError(400, 'bad_request', '요청 형식이 맞지 않아요');
+      const { roundId, reason } = body.data;
+      if (!UUID.test(roundId) || !(await reportQuestion(db, user.id, roundId, reason))) {
+        throw new HttpError(404, 'not_found', '신고할 문제를 찾지 못했어요');
+      }
+      return { ok: true };
+    }
 
     const ranking = /^GET \/rankings\/(\w+)$/.exec(route);
     const type = RankingTypeSchema.safeParse(ranking?.[1]);

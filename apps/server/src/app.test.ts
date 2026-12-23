@@ -1,7 +1,7 @@
 /** REST와 WebSocket 인증 (실제 포트 + 테스트 DB) */
 import type { AddressInfo } from 'node:net';
 
-import { seedQuestions } from '@speed-quiz/db';
+import { prepareRound, seedQuestions } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { AuthResponseSchema, MeSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
@@ -90,6 +90,20 @@ it('잘못된 요청은 알맞은 오류로 거절', async () => {
   expect((await call('GET', '/me', undefined, 'wrong')).status).toBe(401);
   expect((await call('GET', '/rankings/nope', undefined, a.token)).status).toBe(404);
   expect((await call('POST', '/auth/play-games', {})).status).toBe(501);
+});
+
+it('문제 신고: 저장하고, 잘못된 요청과 이용할 수 없는 계정은 거절', async () => {
+  const { token, me } = await login('폰A');
+  const round = await prepareRound(db, new Date(Math.floor(Date.now() / 30_000) * 30_000 - 60_000));
+  const report = (roundId: string, reason = 'error') => call('POST', '/reports', { roundId, reason }, token);
+  expect(await report(round!.id)).toEqual({ status: 200, json: { ok: true } });
+  expect((await report(round!.id)).status).toBe(200);
+  expect(await db.questionReport.findMany()).toMatchObject([{ userId: me.id, roundId: round!.id, reason: 'error' }]);
+  expect((await report(round!.id, 'nope')).status).toBe(400);
+  expect((await report('r123')).status).toBe(404);
+  expect((await report(me.id)).status).toBe(404);
+  await call('POST', '/me/withdraw', undefined, token);
+  expect((await report(round!.id)).status).toBe(403);
 });
 
 it('개발용 로그인을 끄면 사용할 수 없음', async () => {

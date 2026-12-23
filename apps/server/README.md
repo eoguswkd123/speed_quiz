@@ -16,6 +16,7 @@ pnpm game                               # :8787 — mock-server와 같은 포트
 pnpm questions import 문제.json --check   # 검사만
 pnpm questions import 문제.json           # 검수 대기로 등록 (승인 전에는 출제되지 않음)
 pnpm questions review                     # 하나씩 보고 승인·탈락
+pnpm questions reports                    # 신고됐거나 출제가 멈춘 문제 처리
 pnpm questions math 50                    # 암산 자동 생성 (바로 승인)
 pnpm questions count                      # 카테고리별 개수
 pnpm questions plan                       # 새 문제를 오늘부터 내도록 출제 계획을 다시 만듦
@@ -29,6 +30,13 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 - **난이도 조정·출제 중지:** 응답 30명 이상인 문제만. 정답률 95% 이상·10% 미만은 멈추고 사람이 확인
 - **탈퇴자 파기:** 신청 후 7일이 지나면 사용자 삭제, 답안은 익명화
 
+## 문제 신고
+앱 결과 화면에서 신고 → `POST /reports`. 한 사람이 같은 문제를 여러 번 신고해도 1건이고, 3건이 쌓이면 출제를 멈춤 (이미 준비된 바로 다음 회차에는 나올 수 있음)
+
+`pnpm questions reports`로 하나씩 확인. 정답률 때문에 멈춘 문제도 함께 나옴
+- **틀린 문제·정답 고치기:** 오늘(한국 시간) 그 문제로 얻은 점수를 취소. 콤보와 어제까지의 랭킹은 그대로
+- 처리가 끝나면 신고한 사람 정보를 지움
+
 ## 구조
 | 파일 | 내용 |
 |---|---|
@@ -37,11 +45,11 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 | `src/engine.ts` | 30초 회차: 문제 공개 → 마감·채점 → 결과 저장 → 대기 |
 | `src/daily.ts` | 하루 배치: 출제 계획, 난이도 조정, 탈퇴자 파기 |
 | `src/seed.ts` | 개발용 예시 문제 |
-| `src/questions.ts` | 문제 등록·검수·암산 생성 명령 |
+| `src/questions.ts` | 문제 등록·검수·신고 처리·암산 생성 명령 |
 
 - 메모리에는 진행 중인 회차와 콤보·이탈 연속 횟수만 있고, DB에서 복구할 수 있음. 점수·랭킹은 DB에서 계산
 - DB 읽기·쓰기는 `packages/db` (`rounds.ts`, `rankings.ts`, `users.ts`)
 
 ## 아직 없는 것
-- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 지표 집계, 신고·제재·공지, 관리 API
+- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 지표 집계, 제재·공지, 관리 API
 - 이용 정지 자동 해제, 요청 횟수 제한 (배포 전에 필요)

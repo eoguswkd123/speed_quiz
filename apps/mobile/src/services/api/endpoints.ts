@@ -2,8 +2,10 @@ import {
   AuthResponseSchema,
   MeSchema,
   RankingResponseSchema,
+  ReportResponseSchema,
   type ProfileRequest,
   type RankingType,
+  type ReportRequest,
 } from '@speed-quiz/protocol';
 
 import { api } from './client';
@@ -23,6 +25,9 @@ export const withdraw = (token: string) => api('/me/withdraw', { method: 'POST',
 
 export const cancelWithdraw = (token: string) =>
   api('/me/withdraw-cancel', { method: 'POST', token, schema: MeSchema });
+
+export const reportQuestion = (token: string, body: ReportRequest) =>
+  api('/reports', { method: 'POST', token, body, schema: ReportResponseSchema });
 
 export const getRanking = (token: string, type: RankingType, period: 'current' | 'previous') =>
   api(`/rankings/${type}?period=${period}`, { token, schema: RankingResponseSchema });

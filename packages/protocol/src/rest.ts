@@ -72,7 +72,21 @@ export const RankingResponseSchema = z.object({
 });
 export type RankingResponse = z.infer<typeof RankingResponseSchema>;
 
+/** 문제 신고 사유 (기획안 2.4). 값은 DB enum report_reason과 같음 */
+export const ReportReasonSchema = z.enum(['error', 'inappropriate']);
+export type ReportReason = z.infer<typeof ReportReasonSchema>;
+
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  error: '문제·정답 오류',
+  inappropriate: '부적절한 내용',
+};
+
+/** POST /reports — 결과 화면의 문제 신고. 같은 문제를 다시 신고해도 1건 */
+export const ReportRequestSchema = z.object({ roundId: z.string().max(64), reason: ReportReasonSchema });
+export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+export const ReportResponseSchema = z.object({ ok: z.literal(true) });
+
 export const ApiErrorSchema = z.object({
-  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'not_found']),
+  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'not_found', 'forbidden']),
   message: z.string(),
 });

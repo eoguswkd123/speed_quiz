@@ -57,6 +57,7 @@ model Round {
   updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   answers Answer[]
+  reports QuestionReport[]
 
   @@index([questionId])
   @@map("rounds")
