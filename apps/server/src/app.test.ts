@@ -92,6 +92,22 @@ it('잘못된 요청은 알맞은 오류로 거절', async () => {
   expect((await call('POST', '/auth/play-games', {})).status).toBe(501);
 });
 
+it('닉네임: 금칙어는 처음 설정과 변경에서 모두 거절, 변경하면 바로 반영', async () => {
+  const [a, b] = [await login('폰A'), await login('폰B')];
+  const change = (nickname: string, token = a.token) => call('PUT', '/me/nickname', { nickname }, token);
+  expect((await change('퀴즈왕')).status).toBe(403); // 처음 설정 전
+  expect(await profile(a.token, '운영자')).toMatchObject({ status: 400, json: { error: 'nickname_blocked' } });
+  await profile(a.token, '퀴즈왕');
+  await profile(b.token, '나나');
+  expect(await change('시1발')).toMatchObject({ status: 400, json: { error: 'nickname_blocked' } });
+  expect(await change('퀴 즈')).toMatchObject({ status: 400, json: { error: 'bad_request' } });
+  expect(await change('나나')).toMatchObject({ status: 409, json: { error: 'nickname_taken' } });
+  expect(await change('새이름')).toMatchObject({ status: 200, json: { nickname: '새이름' } });
+  expect((await call('GET', '/me', undefined, a.token)).json).toMatchObject({ nickname: '새이름' });
+  await call('POST', '/me/withdraw', undefined, a.token);
+  expect((await change('또변경')).status).toBe(403);
+});
+
 it('문제 신고: 저장하고, 잘못된 요청과 이용할 수 없는 계정은 거절', async () => {
   const { token, me } = await login('폰A');
   const round = await prepareRound(db, new Date(Math.floor(Date.now() / 30_000) * 30_000 - 60_000));

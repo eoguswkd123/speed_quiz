@@ -41,7 +41,9 @@ export default function SettingsScreen() {
             닉네임
           </ThemedText>
           <ThemedText type="subtitle">{me?.nickname}</ThemedText>
-          {/* TODO: 닉네임 변경 (금칙어 필터, 기획안 5.4) */}
+          <Link href="/nickname" style={styles.change}>
+            <ThemedText type="small">닉네임 변경</ThemedText>
+          </Link>
         </ThemedView>
 
         <Link href="/notices">
@@ -69,6 +71,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   wrap: { flex: 1, gap: 16, paddingTop: 24 },
   card: { borderRadius: 16, padding: 16, gap: 4 },
+  change: { textDecorationLine: 'underline', paddingVertical: 8 },
   spacer: { flex: 1 },
   center: { textAlign: 'center' },
 });

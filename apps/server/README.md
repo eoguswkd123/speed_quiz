@@ -42,6 +42,7 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 |---|---|
 | `src/index.ts` | 시작·종료 |
 | `src/app.ts` | REST, WebSocket 연결과 인증 |
+| `src/nickname.ts` | 닉네임 금칙어 목록과 검사 |
 | `src/engine.ts` | 30초 회차: 문제 공개 → 마감·채점 → 결과 저장 → 대기 |
 | `src/daily.ts` | 하루 배치: 출제 계획, 난이도 조정, 탈퇴자 파기 |
 | `src/seed.ts` | 개발용 예시 문제 |

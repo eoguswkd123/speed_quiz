@@ -1,9 +1,10 @@
 /** 처음 설정 (1회): 닉네임, 연령대, 약관 동의 (기획안 3.3·9.1) */
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AGE_BAND_LABEL, AgeBandSchema, ProfileRequestSchema, type AgeBand } from '@speed-quiz/protocol';
 
 import { Button } from '@/components/button';
+import { NicknameInput } from '@/components/nickname-input';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,16 +48,7 @@ export default function OnboardingScreen() {
         <ThemedText type="subtitle">처음 설정</ThemedText>
 
         <View style={styles.section}>
-          <ThemedText type="smallBold">닉네임 (2~10자, 랭킹에 공개)</ThemedText>
-          <TextInput
-            value={nickname}
-            onChangeText={setNickname}
-            maxLength={10}
-            placeholder="닉네임"
-            placeholderTextColor={theme.textSecondary}
-            autoCorrect={false}
-            style={[styles.input, { color: theme.text, borderColor: theme.border }]}
-          />
+          <NicknameInput value={nickname} onChange={setNickname} />
         </View>
 
         <View style={styles.section}>
@@ -100,7 +92,6 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   wrap: { gap: 24, paddingVertical: 24 },
   section: { gap: 10 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17 },
   radioRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: 10, height: 10, borderRadius: 5 },

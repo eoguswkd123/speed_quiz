@@ -2,7 +2,7 @@ import { ProfileRequestSchema } from '@speed-quiz/protocol';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { testDb as db, resetTables } from './test/db';
-import { NicknameTakenError, Under14Error, createDevUser, createSession, findUserBySessionToken, hashToken, setProfile } from './users';
+import { NicknameTakenError, Under14Error, changeNickname, createDevUser, createSession, findUserBySessionToken, hashToken, setProfile } from './users';
 
 beforeEach(resetTables);
 afterAll(() => db.$disconnect());
@@ -32,6 +32,16 @@ describe('사용자·세션', () => {
     const b = await createDevUser(db, 'b', null);
     await setProfile(db, a.id, '퀴즈왕', '19to39');
     await expect(setProfile(db, b.id, '퀴즈왕', '40plus')).rejects.toBeInstanceOf(NicknameTakenError);
+  });
+
+  it('닉네임 변경: 연령대는 그대로, 겹치면(대소문자만 달라도) 거절, 내 닉네임의 대소문자는 바꿀 수 있음', async () => {
+    const [a, b] = [await createDevUser(db, 'a', null), await createDevUser(db, 'b', null)];
+    await setProfile(db, a.id, 'Quiz', '14to18');
+    await setProfile(db, b.id, '나나', '19to39');
+    await expect(changeNickname(db, b.id, 'qUIZ')).rejects.toBeInstanceOf(NicknameTakenError);
+    expect(await changeNickname(db, a.id, 'quiz')).toMatchObject({ nickname: 'quiz', ageBand: 'age14to18' });
+    expect((await changeNickname(db, a.id, '새이름')).nickname).toBe('새이름');
+    expect((await changeNickname(db, b.id, 'Quiz')).nickname).toBe('Quiz'); // 쓰지 않게 된 닉네임은 다른 사람이 쓸 수 있음
   });
 
   it('연령대는 protocol 값 그대로 DB에 저장', async () => {

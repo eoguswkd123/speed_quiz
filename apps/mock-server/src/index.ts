@@ -1,6 +1,6 @@
 /**
  * 개발용 가짜 게임 서버. 실제 서버가 생기기 전에 앱의 화면·타이머·재연결을 검증하는 용도.
- * - REST: /auth/dev, /me, /me/profile, /rankings/:type, /me/withdraw(-cancel), /reports
+ * - REST: /auth/dev, /me, /me/profile, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports
  * - WebSocket: /ws (packages/protocol 메시지)
  * 실행: pnpm mock  (PORT 기본 8787)
  */
@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import {
   DevAuthRequestSchema,
   MIN_PROTOCOL_VERSION,
+  NicknameRequestSchema,
   ProfileRequestSchema,
   RankingTypeSchema,
   ReportRequestSchema,
@@ -76,6 +77,17 @@ const server = createServer(async (req, res) => {
       }
       user.nickname = body.data.nickname;
       user.ageBand = body.data.ageBand;
+      return json(res, 200, toMe(user));
+    }
+
+    // 금칙어 필터는 실제 서버(apps/server)에만 있음
+    if (route === 'PUT /me/nickname') {
+      const body = NicknameRequestSchema.safeParse(await readBody(req));
+      if (!body.success) return json(res, 400, { error: 'bad_request', message: body.error.message });
+      if (isNicknameTaken(body.data.nickname, user.id)) {
+        return json(res, 409, { error: 'nickname_taken', message: '이미 사용 중인 닉네임이에요' });
+      }
+      user.nickname = body.data.nickname;
       return json(res, 200, toMe(user));
     }
 

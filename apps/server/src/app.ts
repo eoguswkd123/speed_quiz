@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   NicknameTakenError,
   cancelWithdrawal,
+  changeNickname,
   createSession,
   findOrCreateDevUser,
   findUserBySessionToken,
@@ -18,6 +19,7 @@ import {
 import {
   DevAuthRequestSchema,
   MIN_PROTOCOL_VERSION,
+  NicknameRequestSchema,
   ProfileRequestSchema,
   RankingTypeSchema,
   ReportRequestSchema,
@@ -32,6 +34,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 
 import type { Connection, RoundEngine } from './engine';
 import { logError } from './log';
+import { nicknameProblem } from './nickname';
 
 export interface AppOptions {
   /** POST /auth/dev 허용 (개발·테스트만) */
@@ -53,6 +56,20 @@ class HttpError extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+const NICKNAME_RULE = '닉네임은 한글·영문·숫자 2~10자로 입력해 주세요';
+
+/** 금칙어를 확인한 뒤 저장. 겹치면 409 */
+async function saveNickname(nickname: string, save: () => Promise<User>): Promise<Me> {
+  const problem = nicknameProblem(nickname);
+  if (problem) throw new HttpError(400, 'nickname_blocked', problem);
+  try {
+    return toMe(await save());
+  } catch (e) {
+    if (e instanceof NicknameTakenError) throw new HttpError(409, 'nickname_taken', e.message);
+    throw e;
   }
 }
 
@@ -94,14 +111,17 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
     if (route === 'GET /me') return toMe(user);
     if (route === 'PUT /me/profile') {
       const body = ProfileRequestSchema.safeParse(await readBody(req));
-      if (!body.success) throw new HttpError(400, 'bad_request', '닉네임은 2~10자로 입력해 주세요');
+      if (!body.success) throw new HttpError(400, 'bad_request', NICKNAME_RULE);
       if (body.data.ageBand === 'under14') throw new HttpError(403, 'under14', '만 14세 미만은 이용할 수 없어요');
-      try {
-        return toMe(await setProfile(db, user.id, body.data.nickname, body.data.ageBand));
-      } catch (e) {
-        if (e instanceof NicknameTakenError) throw new HttpError(409, 'nickname_taken', e.message);
-        throw e;
-      }
+      const { nickname, ageBand } = body.data;
+      return saveNickname(nickname, () => setProfile(db, user.id, nickname, ageBand));
+    }
+    if (route === 'PUT /me/nickname') {
+      // 처음 설정(연령대·약관 동의)을 건너뛰고 닉네임만 정할 수 없게 함
+      if (user.status !== 'active' || user.nickname === null) throw new HttpError(403, 'forbidden', '지금은 닉네임을 바꿀 수 없어요');
+      const body = NicknameRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new HttpError(400, 'bad_request', NICKNAME_RULE);
+      return saveNickname(body.data.nickname, () => changeNickname(db, user.id, body.data.nickname));
     }
     if (route === 'POST /me/withdraw') {
       const updated = await requestWithdrawal(db, user.id);

@@ -50,10 +50,19 @@ export const DevAuthRequestSchema = z.object({
 export const AuthResponseSchema = z.object({ token: z.string(), me: MeSchema });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 
+/**
+ * 닉네임 글자 규칙: 완성된 한글·영문·숫자 2~10자. 공백·특수문자·자모(ㅅㅂ)로 금칙어를 피하지 못하게 함.
+ * 자모가 분리된 한글(NFD)은 합친 뒤 길이를 셈 — DB CHECK와 같은 기준. 금칙어는 서버가 확인.
+ */
+export const NicknameSchema = z.string().normalize('NFC').trim().min(2).max(10).regex(/^[가-힣a-zA-Z0-9]+$/);
+
+/** PUT /me/nickname — 닉네임 변경 */
+export const NicknameRequestSchema = z.object({ nickname: NicknameSchema });
+export type NicknameRequest = z.infer<typeof NicknameRequestSchema>;
+
 /** PUT /me/profile — 처음 설정 */
 export const ProfileRequestSchema = z.object({
-  /** 자모가 분리된 한글(NFD)을 합친 뒤 길이를 셈 — DB CHECK와 같은 기준 */
-  nickname: z.string().normalize('NFC').trim().min(2).max(10),
+  nickname: NicknameSchema,
   ageBand: AgeBandSchema,
   agreedToTerms: z.literal(true),
 });
@@ -87,6 +96,6 @@ export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 export const ReportResponseSchema = z.object({ ok: z.literal(true) });
 
 export const ApiErrorSchema = z.object({
-  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'not_found', 'forbidden']),
+  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'nickname_blocked', 'not_found', 'forbidden']),
   message: z.string(),
 });

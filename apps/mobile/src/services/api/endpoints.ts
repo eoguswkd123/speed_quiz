@@ -3,6 +3,7 @@ import {
   MeSchema,
   RankingResponseSchema,
   ReportResponseSchema,
+  type NicknameRequest,
   type ProfileRequest,
   type RankingType,
   type ReportRequest,
@@ -20,6 +21,9 @@ export const getMe = (token: string) => api('/me', { token, schema: MeSchema });
 
 export const putProfile = (token: string, body: ProfileRequest) =>
   api('/me/profile', { method: 'PUT', token, body, schema: MeSchema });
+
+export const putNickname = (token: string, body: NicknameRequest) =>
+  api('/me/nickname', { method: 'PUT', token, body, schema: MeSchema });
 
 export const withdraw = (token: string) => api('/me/withdraw', { method: 'POST', token, schema: MeSchema });
 

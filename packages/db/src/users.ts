@@ -70,11 +70,19 @@ export const normalizeNickname = (raw: string): string => raw.normalize('NFC').t
 /** 처음 설정: 닉네임·연령대. 닉네임이 겹치면 NicknameTakenError, 만 14세 미만이면 Under14Error */
 export async function setProfile(db: Db, userId: string, nickname: string, ageBand: ProtocolAgeBand): Promise<User> {
   if (ageBand === 'under14') throw new Under14Error();
+  return saveNickname(db, userId, nickname, { ageBand: AGE_BAND[ageBand] });
+}
+
+/** 닉네임 변경. 겹치면 NicknameTakenError */
+export const changeNickname = (db: Db, userId: string, nickname: string): Promise<User> => saveNickname(db, userId, nickname);
+
+async function saveNickname(db: Db, userId: string, raw: string, extra: { ageBand?: AgeBand } = {}): Promise<User> {
+  const nickname = normalizeNickname(raw);
+  // 대소문자만 다른 닉네임은 다른 사람으로 착각할 수 있어 겹친 것으로 봄
+  const same = await db.user.findFirst({ where: { nickname: { equals: nickname, mode: 'insensitive' }, id: { not: userId } } });
+  if (same) throw new NicknameTakenError();
   try {
-    return await db.user.update({
-      where: { id: userId },
-      data: { nickname: normalizeNickname(nickname), ageBand: AGE_BAND[ageBand] },
-    });
+    return await db.user.update({ where: { id: userId }, data: { nickname, ...extra } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new NicknameTakenError();
     throw e;
