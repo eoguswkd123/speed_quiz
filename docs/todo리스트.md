@@ -39,7 +39,7 @@
 - [ ] 4차 제재: 계정 삭제와 1년 재가입 제한, 정지 중 탈퇴 후 재가입 막기 (8.3). 플레이어 ID가 필요해 Play 게임즈 로그인 다음에
 - [x] 공지·제재 알림 API (8.3, 8.4)
 - [x] 닉네임 금칙어 필터 (5.4, `apps/server/src/nickname.ts`)
-- [ ] 요청 횟수 제한 (배포 전 필수)
+- [x] 요청 횟수 제한 (`apps/server/src/rate-limit.ts`). 프록시 뒤에 배포할 때 `TRUST_PROXY=true`
 - [x] 제재·공지 테이블 추가 (`moderation.prisma`)
 
 ## 4. 앱

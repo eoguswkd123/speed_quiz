@@ -6,15 +6,15 @@ import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { AuthResponseSchema, MeSchema, NoticesResponseSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 
-import { createApp } from './app';
+import { createApp, type AppOptions } from './app';
 import { RoundEngine } from './engine';
 
 let engine: RoundEngine;
 let server: ReturnType<typeof createApp>;
 let base: string;
 
-async function listen(allowDevLogin: boolean) {
-  server = createApp(db, engine, { allowDevLogin });
+async function listen(allowDevLogin: boolean, limits?: AppOptions['limits']) {
+  server = createApp(db, engine, { allowDevLogin, ...(limits && { limits }) });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -118,6 +118,53 @@ it('정지된 계정: 게임은 접속 불가, 알림에서 사유를 볼 수 �
   expect(items[0]!.body).toContain('매크로 사용');
   await db.user.update({ where: { id: me.id }, data: { suspendedUntil: new Date(Date.now() - 1) } });
   expect((await call('GET', '/me', undefined, token)).json).toMatchObject({ status: 'active' });
+});
+
+it('요청이 너무 많으면 429: 신고·닉네임은 사용자별, 로그인은 IP별. 다른 요청은 계속 됨', async () => {
+  const two = { count: 2, perMs: 600_000 };
+  await close();
+  await listen(true, { nickname: two, report: two, login: two });
+  const [a, b] = [await login('폰A'), await login('폰B')];
+  const blocked = await fetch(`http://${base}/auth/dev`, { method: 'POST', body: '{}' });
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get('retry-after')).toBe('300');
+  expect(await blocked.json()).toEqual({ error: 'rate_limited', message: '요청이 너무 많아요. 5분 뒤에 다시 시도해 주세요' });
+
+  const names = [];
+  for (const n of ['운영자', '퀴즈왕', '새이름']) names.push((await profile(a.token, n)).status);
+  expect(names).toEqual([400, 200, 429]);
+  expect((await profile(b.token, '나나')).status).toBe(200);
+  const reports = [];
+  for (let i = 0; i < 3; i++) reports.push((await call('POST', '/reports', { roundId: 'x', reason: 'error' }, a.token)).status);
+  expect(reports).toEqual([404, 404, 429]);
+  expect((await call('GET', '/me', undefined, a.token)).status).toBe(200);
+});
+
+it('IP 전체 제한: REST와 WebSocket 접속을 함께 셈. 상태 확인은 제외', async () => {
+  await close();
+  await listen(true, { ip: { count: 1, perMs: 600_000 } });
+  await login('폰A');
+  expect((await call('GET', '/me')).status).toBe(429);
+  expect(await socket('').closed).toBe(1006); // 연결 자체가 거절됨
+  expect((await call('GET', '/health')).status).toBe(200);
+});
+
+it('WebSocket 메시지를 쏟아내면 그 연결만 닫음. 사용자별 접속 횟수도 제한', async () => {
+  const { token } = await login('폰A');
+  const auth = encodeClient('auth', { token, protocolVersion: 1 });
+  const [flood, ok] = [socket(auth), socket(encodeClient('auth', { token: (await login('폰B')).token, protocolVersion: 1 }))];
+  await Promise.all([flood.until('round.wait'), ok.until('round.wait')]);
+  for (let i = 0; i < 100; i++) flood.ws.send(encodeClient('pong', { id: i }));
+  expect(await flood.closed).toBe(1008);
+  expect(ok.ws.readyState).toBe(WebSocket.OPEN);
+  ok.ws.close();
+
+  await close();
+  await listen(true, { user: { count: 1, perMs: 600_000 } });
+  const first = socket(auth);
+  await first.until('round.wait');
+  expect(await socket(auth).closed).toBe(1013);
+  first.ws.close();
 });
 
 it('문제 신고: 저장하고, 잘못된 요청과 이용할 수 없는 계정은 거절', async () => {

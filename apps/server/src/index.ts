@@ -15,13 +15,15 @@ if (!url) throw new Error('DATABASE_URL이 없습니다. apps/server/.env.exampl
 const port = Number(process.env['PORT'] ?? 8787);
 const allowDevLogin = process.env['ALLOW_DEV_LOGIN'] === 'true' && process.env['NODE_ENV'] !== 'production';
 
+const trustProxy = process.env['TRUST_PROXY'] === 'true';
+
 const db = createDb(url);
 const daily = new DailyBatch(db);
 await daily.start(); // 회차를 시작하기 전에 오늘 계획부터
 const engine = new RoundEngine(db);
 await engine.start();
 
-const server = createApp(db, engine, { allowDevLogin });
+const server = createApp(db, engine, { allowDevLogin, trustProxy });
 server.listen(port, '0.0.0.0', () => {
   log(`게임 서버 :${port} (개발용 로그인 ${allowDevLogin ? '켜짐' : '꺼짐'})`);
   for (const n of Object.values(networkInterfaces()).flat()) {

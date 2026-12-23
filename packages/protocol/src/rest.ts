@@ -101,6 +101,6 @@ export type NoticeItem = z.infer<typeof NoticeItemSchema>;
 export const NoticesResponseSchema = z.object({ items: z.array(NoticeItemSchema) });
 
 export const ApiErrorSchema = z.object({
-  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'nickname_blocked', 'not_found', 'forbidden']),
+  error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'nickname_blocked', 'not_found', 'forbidden', 'rate_limited']),
   message: z.string(),
 });
