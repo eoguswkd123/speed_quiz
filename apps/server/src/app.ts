@@ -9,6 +9,7 @@ import {
   findOrCreateDevUser,
   findUserBySessionToken,
   getRanking,
+  listNotices,
   reportQuestion,
   requestWithdrawal,
   setProfile,
@@ -130,6 +131,8 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
     }
     if (route === 'POST /me/withdraw-cancel') return toMe(await cancelWithdrawal(db, user.id));
 
+    // 정지된 계정도 사유와 기간을 볼 수 있어야 함
+    if (route === 'GET /notices') return { items: await listNotices(db, user.id) };
     if (route === 'POST /reports') {
       if (user.status !== 'active') throw new HttpError(403, 'forbidden', '지금은 신고할 수 없어요');
       const body = ReportRequestSchema.safeParse(await readBody(req));

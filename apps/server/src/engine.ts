@@ -13,7 +13,10 @@ import {
   kstDayStart,
   loadProgress,
   markServed,
+  noticeItem,
   prepareRound,
+  recentModeration,
+  sanctionItem,
   type Db,
   type PlayerProgress,
   type PreparedRound,
@@ -83,6 +86,8 @@ const SAVE_RETRY_MS = [500, 1_000, 2_000, 4_000];
 const MAX_OPEN_DELAY_MS = 3_000;
 /** 다음 문제를 기다리는 동안 실제 시각과 맞추는 간격 */
 const CLOCK_SYNC_MS = 500;
+/** 새 제재·공지를 찾을 때 돌아보는 시간 (DB가 잠깐 끊겨도 놓치지 않게) */
+const MODERATION_LOOKBACK_MS = 10 * 60_000;
 
 const nextBoundary = (now: number): number => (Math.floor(now / ROUND_MS) + 1) * ROUND_MS;
 
@@ -100,6 +105,8 @@ export class RoundEngine {
   /** 켜진 뒤 문제를 한 번이라도 냈는지 — 그 뒤 처음 접속한 사용자는 문제를 놓친 것이므로 콤보 0 */
   private hasOpened = false;
   private ping = { id: 0, sentAt: 0 };
+  /** 이미 적용한 제재·공지 */
+  private moderated = new Set<string>();
   /** DB 작업을 순서대로 처리하는 줄 */
   private work: Promise<void> = Promise.resolve();
 
@@ -108,6 +115,7 @@ export class RoundEngine {
   async start(): Promise<void> {
     const aborted = await abortUnfinishedRounds(this.db, new Date());
     if (aborted > 0) log(`결과 없이 끝난 회차 ${aborted}개를 중단 처리`);
+    await this.syncModeration(false);
     await this.refreshHourly(this.now());
     await this.prepareNext();
     this.scheduleNext();
@@ -354,6 +362,7 @@ export class RoundEngine {
     log(`마감: 참여 ${r.participants}, 정답 ${r.correctCount}`);
 
     this.enqueue('회차 결과 저장', () => this.save(r.id, rows));
+    this.enqueue('제재·공지 확인', () => this.syncModeration(true));
     this.enqueue('랭킹 계산', () => this.refreshHourly(r.startAt));
     this.enqueue('다음 회차 준비', () => this.prepareNext());
   }
@@ -392,6 +401,25 @@ export class RoundEngine {
         logError(`회차 결과 저장 ${attempt + 1}번째 실패, 다시 시도`, e);
         await new Promise((r) => setTimeout(r, delay));
       }
+    }
+  }
+
+  /**
+   * 터미널 명령으로 넣은 제재·공지를 게임 중인 사용자에게 적용 (회차마다 결과를 보여 준 뒤).
+   * 켤 때 이미 있던 것은 적용하지 않음: 접속할 때 상태와 콤보를 DB에서 읽고, 알림은 앱이 목록으로 받음.
+   */
+  private async syncModeration(apply: boolean): Promise<void> {
+    const { sanctions, notices } = await recentModeration(this.db, new Date(this.now() - MODERATION_LOOKBACK_MS));
+    const isNew = ({ id }: { id: string }) => !this.moderated.has(id) && this.moderated.add(id) && apply;
+    for (const s of sanctions.filter(isNew)) {
+      const player = this.players.get(s.userId);
+      if (player && s.scoresVoidFrom) player.combo = player.comboMsSum = 0;
+      const { id, title, body } = sanctionItem(s);
+      this.connections.get(s.userId)?.send(encodeServer('notice', { id, title, body }));
+      if (s.user.status === 'suspended') this.kick(s.userId, 'suspended', '이용이 정지된 계정');
+    }
+    for (const { id, title, body } of notices.filter(isNew).map(noticeItem)) {
+      for (const conn of this.connections.values()) conn.send(encodeServer('notice', { id, title, body }));
     }
   }
 

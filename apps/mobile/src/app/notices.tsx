@@ -1,13 +1,16 @@
-/** 알림: 제재 사유·기간, 서비스 공지 (기획안 9.1). 서버 연결 후 목록 API로 채움 */
+/** 알림: 제재 사유·기간, 서비스 공지 (기획안 9.1) */
+import { useEffect } from 'react';
+
 import { Screen } from '@/components/screen';
-import { ThemedText } from '@/components/themed-text';
+import { NoticeList } from '@/features/notices/notice-list';
+import { useNotices } from '@/features/notices/use-notices';
 
 export default function NoticesScreen() {
+  const { list, markRead } = useNotices(true);
+  useEffect(markRead, [markRead]);
   return (
     <Screen>
-      <ThemedText themeColor="textSecondary" style={{ paddingTop: 24 }}>
-        새 알림이 없어요.
-      </ThemedText>
+      <NoticeList list={list} />
     </Screen>
   );
 }

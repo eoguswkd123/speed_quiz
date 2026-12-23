@@ -1,6 +1,7 @@
 import {
   AuthResponseSchema,
   MeSchema,
+  NoticesResponseSchema,
   RankingResponseSchema,
   ReportResponseSchema,
   type NicknameRequest,
@@ -29,6 +30,8 @@ export const withdraw = (token: string) => api('/me/withdraw', { method: 'POST',
 
 export const cancelWithdraw = (token: string) =>
   api('/me/withdraw-cancel', { method: 'POST', token, schema: MeSchema });
+
+export const getNotices = (token: string) => api('/notices', { token, schema: NoticesResponseSchema });
 
 export const reportQuestion = (token: string, body: ReportRequest) =>
   api('/reports', { method: 'POST', token, body, schema: ReportResponseSchema });

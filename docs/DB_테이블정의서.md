@@ -8,10 +8,12 @@
 | 테이블 | 논리명 | 설명 |
 |---|---|---|
 | [answers](#answers) | 답안 | 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100) |
+| [notices](#notices) | 공지 | 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제 |
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
 | [question_reports](#question_reports) | 문제신고 | 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5) |
 | [questions](#questions) | 문제 | 문제 1개당 1행. AI 생성 → 1인 검수 → 승인되면 출제 대상 (기획안 8.5) |
 | [rounds](#rounds) | 회차 | 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5) |
+| [sanctions](#sanctions) | 제재 | 1건당 1행. 사유는 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.3) |
 | [sessions](#sessions) | 로그인세션 | 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제 |
 | [users](#users) | 사용자 | 앱 이용자 1명당 1행. 탈퇴 신청 7일 후 행 자체를 삭제(파기), 답안은 익명화 (소프트 삭제 금지, 5.2) |
 
@@ -41,6 +43,16 @@
 | CHECK | `answers_away_void_check` | CHECK ( CASE     WHEN (status = 'away_void'::answer_status) THEN ((choice_no IS NULL) AND (client_elapsed_ms IS NULL) AND has_left_app)     ELSE ((choice_no IS NOT NULL) AND (client_elapsed_ms IS NOT NULL)) END) |
 | CHECK | `answers_combo_check` | CHECK ( CASE     WHEN (status = 'correct'::answer_status) THEN ((combo >= 1) AND (combo_ms_sum >= client_elapsed_ms))     ELSE ((combo = 0) AND (combo_ms_sum = 0)) END) |
 | CHECK | `answers_values_check` | CHECK ((((choice_no >= 1) AND (choice_no <= 4)) AND (client_elapsed_ms >= 0) AND (server_elapsed_ms >= 0) AND (rtt_ms >= 0))) |
+
+## notices
+**공지** — 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 공지ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `title` | 제목 | text | N |  |  | 제목 |
+| 3 | `body` | 내용 | text | N |  |  | 내용 |
+| 4 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP | IDX | 올린 시각 |
 
 ## question_categories
 **문제카테고리** — 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2)
@@ -156,6 +168,28 @@
 | CHECK | `rounds_void_check` | CHECK ((((status = 'voided'::round_status) = (voided_at IS NOT NULL)) AND ((status = 'voided'::round_status) = (void_reason IS NOT NULL)))) |
 | 트리거 | `rounds_set_updated_at` | CREATE TRIGGER rounds_set_updated_at BEFORE UPDATE ON public.rounds FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
+## sanctions
+**제재** — 1건당 1행. 사유는 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.3)
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 제재ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `user_id` | 사용자ID | uuid | N |  | IDX, FK→users.id | users.id |
+| 3 | `type` | 제재종류 | sanction_type | N |  |  | 닉네임 변경 / 경고 / 이용 정지 |
+| 4 | `reason` | 제재사유 | text | N |  |  | 본인에게 그대로 보임 |
+| 5 | `previous_nickname` | 이전닉네임 | text | Y |  |  | [개인정보] 바꾸기 전 닉네임. 이의 확인용. 닉네임 변경일 때만 |
+| 6 | `ends_at` | 정지종료일시 | timestamptz(3) | Y |  |  | 이용 정지일 때만. 실제 해제 시각은 users.suspended_until |
+| 7 | `scores_void_from` | 점수취소시작일시 | timestamptz(3) | Y |  |  | 이 시각부터 제재한 시각까지 시작한 회차의 점수·콤보를 랭킹에서 뺌. null이면 점수는 그대로 |
+| 8 | `canceled_at` | 제재취소일시 | timestamptz(3) | Y |  |  | 이의가 받아들여진 시각. 취소하면 뺀 점수도 돌아옴 |
+| 9 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP | IDX, IDX | 제재한 시각 |
+| 10 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `sanctions_user_id_fkey` | FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE |
+| CHECK | `sanctions_type_check` | CHECK ((((type = 'suspension'::sanction_type) = (ends_at IS NOT NULL)) AND ((type = 'nickname_change'::sanction_type) = (previous_nickname IS NOT NULL)))) |
+| 트리거 | `sanctions_set_updated_at` | CREATE TRIGGER sanctions_set_updated_at BEFORE UPDATE ON public.sanctions FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
+
 ## sessions
 **로그인세션** — 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제
 
@@ -183,7 +217,7 @@
 | 6 | `install_referrer` | 유입경로 | text | Y |  |  | [개인정보] 어느 홍보 링크로 설치했는지 (9.4) |
 | 7 | `status` | 상태 | user_status | N | 'active'::user_status |  | 정상 / 탈퇴 유예 / 이용 정지. 탈퇴 유예·정지 중에는 랭킹에서 제외 (8.2) |
 | 8 | `withdrawal_requested_at` | 탈퇴신청일시 | timestamptz(3) | Y |  |  | 이 시각 + 7일이 지나면 파기 배치가 행을 삭제. 탈퇴 취소 시 null |
-| 9 | `suspended_until` | 정지해제일시 | timestamptz(3) | Y |  |  | 이용 정지가 풀리는 시각 (8.3). 정지 아니면 null |
+| 9 | `suspended_until` | 정지해제일시 | timestamptz(3) | Y |  |  | 이용 정지가 풀리는 시각 (8.3). 지난 뒤 처음 접속할 때 정상으로 바뀜. 정지가 아니거나 기한 없는 정지면 null |
 | 10 | `is_operator` | 운영자여부 | boolean | N | false |  | true면 랭킹·지표에서 제외 (문제 정답을 모두 알기 때문, 8.2·9.4) |
 | 11 | `last_seen_at` | 최종접속일시 | timestamptz(3) | Y |  |  | 마지막으로 게임 서버에 접속한 시각 |
 | 12 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 처음 로그인(가입)한 시각 |
@@ -225,6 +259,9 @@
 |  |  | `finished` | 완료 — 채점하고 결과를 저장함. 점수·랭킹에 들어가는 유일한 상태 |
 |  |  | `aborted` | 중단 — 진행 중 서버가 재시작됨 (기획안 9.3) |
 |  |  | `voided` | 무효 — 틀린 문제로 확인되어 점수 취소. 콤보는 영향 없음 (기획안 8.4) |
+| `sanction_type` | 제재종류 | `nickname_change` | 닉네임 변경 — 부적절한 닉네임을 임시 닉네임으로 바꿈 |
+|  |  | `warning` | 경고 — 1차 |
+|  |  | `suspension` | 이용 정지 — 2차 7일, 3차 30일 |
 | `user_status` | 사용자상태 | `active` | 정상 |
 |  |  | `withdrawal_pending` | 탈퇴 유예 — 신청 후 7일, 앱에서 취소 버튼을 눌러야만 철회 (기획안 5.2) |
 |  |  | `suspended` | 이용 정지 — suspended_until까지 (기획안 8.3) |

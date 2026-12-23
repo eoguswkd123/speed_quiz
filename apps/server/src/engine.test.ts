@@ -1,5 +1,5 @@
 /** 회차 엔진: 실제 테스트 DB + 가상 시계로 여러 회차와 서버 재시작을 확인 */
-import { createDevUser, getRanking, loadProgress, seedQuestions, setProfile, type User } from '@speed-quiz/db';
+import { addNotice, createDevUser, getRanking, loadProgress, sanctionUser, seedQuestions, setProfile, type User } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { PHASE_OFFSETS, ROUND_MS, parseServerMessage, type ServerMessage, type ServerMessageOf } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -273,4 +273,26 @@ it('서버 시각이 1초 넘게 튀어도 회차를 건너뛰지 않고, 답안
   expect(await a.answer(true, 9_900)).toMatchObject({ accepted: true });
   await at(ROUND_MS + 13_000);
   expect(a.last('round.result')).toMatchObject({ roundId: second, my: { status: 'correct', combo: 2 } });
+});
+
+it('게임 중 제재: 다음 문제 전에 알리고, 경고는 콤보를 0부터, 정지는 내보냄. 공지는 모두에게', async () => {
+  const [a, b] = [await phone('가가'), await phone('나나')];
+  for (const p of [a, b]) await engine.connect(p.user, p);
+  await at(2_000);
+  for (const p of [a, b]) await p.answer(true, 1_500);
+  await sanctionUser(db, a.user.id, { reason: '매크로', voidScores: true });
+  await sanctionUser(db, b.user.id, { days: 7, reason: '조작', voidScores: false });
+  await addNotice(db, '점검', '새벽 4시');
+  await at(WAIT);
+  expect(a.seen.filter((m) => m.type === 'notice').map((m) => m.data)).toMatchObject([{ title: '경고를 받았어요' }, { title: '점검', body: '새벽 4시' }]);
+  expect(a.last('round.wait').hourlyTop).toEqual([]); // 취소된 점수와 정지된 사용자는 랭킹에서 빠짐
+  expect(b.last('error').code).toBe('suspended');
+  expect([a.closed, b.closed]).toEqual([false, true]);
+
+  await at(ROUND_MS + 2_000);
+  await a.answer(true, 1_500);
+  await at(ROUND_MS + WAIT);
+  expect(a.last('round.result').my.combo).toBe(1);
+  expect(a.last('round.wait').hourlyTop).toMatchObject([{ nickname: '가가', value: 100 }]);
+  expect(a.seen.filter((m) => m.type === 'notice')).toHaveLength(2); // 한 번만 알림
 });

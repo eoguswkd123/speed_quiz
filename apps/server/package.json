@@ -8,6 +8,8 @@
     "start": "tsx src/index.ts",
     "seed": "tsx src/seed.ts",
     "questions": "tsx src/questions.ts",
+    "users": "tsx src/users.ts",
+    "notices": "tsx src/notices.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

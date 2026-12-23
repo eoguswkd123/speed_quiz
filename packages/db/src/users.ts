@@ -53,11 +53,17 @@ export async function createSession(db: Db, userId: string, now = new Date()): P
   return token;
 }
 
-/** 토큰으로 사용자 찾기. 만료된 세션이면 null */
+/** 토큰으로 사용자 찾기. 만료된 세션이면 null. 정지 기간이 끝났으면 여기서 풀어 줌 (기획안 8.3) */
 export async function findUserBySessionToken(db: Db, token: string, now = new Date()): Promise<User | null> {
   const session = await db.session.findUnique({ where: { tokenHash: hashToken(token) }, include: { user: true } });
   if (!session || session.expiresAt <= now) return null;
-  return session.user;
+  const { user } = session;
+  if (user.status !== UserStatus.suspended || !user.suspendedUntil || user.suspendedUntil > now) return user;
+  await db.user.updateMany({
+    where: { id: user.id, status: UserStatus.suspended, suspendedUntil: { lte: now } }, // 그사이 다시 정지했으면 그대로
+    data: { status: UserStatus.active, suspendedUntil: null },
+  });
+  return db.user.findUnique({ where: { id: user.id } });
 }
 
 /**

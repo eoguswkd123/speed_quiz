@@ -1,6 +1,6 @@
 /**
  * 개발용 가짜 게임 서버. 실제 서버가 생기기 전에 앱의 화면·타이머·재연결을 검증하는 용도.
- * - REST: /auth/dev, /me, /me/profile, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports
+ * - REST: /auth/dev, /me, /me/profile, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports, /notices
  * - WebSocket: /ws (packages/protocol 메시지)
  * 실행: pnpm mock  (PORT 기본 8787)
  */
@@ -26,6 +26,7 @@ import { createUser, findByToken, isNicknameTaken, rankingFor, toMe, type User }
 
 const PORT = Number(process.env.PORT ?? 8787);
 const engine = new RoundEngine();
+const STARTED_AT = new Date().toISOString();
 
 // ---------- REST ----------
 
@@ -100,6 +101,10 @@ const server = createServer(async (req, res) => {
       return json(res, 200, toMe(user));
     }
 
+    if (route === 'GET /notices') {
+      const items = [{ id: 'mock', title: '개발용 공지', body: '가짜 서버의 알림이에요.', createdAt: STARTED_AT }];
+      return json(res, 200, { items });
+    }
     if (route === 'POST /reports') {
       const body = ReportRequestSchema.safeParse(await readBody(req));
       if (!body.success) return json(res, 400, { error: 'bad_request', message: body.error.message });

@@ -37,6 +37,20 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 - **틀린 문제·정답 고치기:** 오늘(한국 시간) 그 문제로 얻은 점수를 취소. 콤보와 어제까지의 랭킹은 그대로
 - 처리가 끝나면 신고한 사람 정보를 지움
 
+## 제재와 공지
+```bash
+pnpm users suspects                      # 최근 7일 동안 의심 표시가 있는 사용자
+pnpm users show 닉네임                   # 상태, 최근 기록, 제재 이력
+pnpm users nickname 닉네임 "사유"        # 임시 닉네임으로 바꿈
+pnpm users warn 닉네임 "사유"            # 1차: 경고 + 오늘 점수 취소
+pnpm users suspend 닉네임 7 "사유"       # 2차 7일, 3차 30일 정지 + 오늘 점수 취소
+pnpm users cancel 닉네임                 # 가장 최근 경고·정지 취소 (점수도 돌아옴)
+pnpm notices add "제목" "내용"           # 공지. list로 보고 delete 번호로 내림
+```
+- 사유는 그 사용자의 알림 화면에 그대로 보임. 의심 표시만으로 제재하지 말고 기록을 확인할 것 (기획안 8.3)
+- 게임 중인 사용자에게는 다음 문제 전에 적용. 정지는 기간이 끝난 뒤 처음 접속할 때 풀림
+- 닉네임 때문에 경고할 때처럼 점수를 그대로 두려면 `--keep-scores`
+
 ## 구조
 | 파일 | 내용 |
 |---|---|
@@ -45,6 +59,7 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 | `src/nickname.ts` | 닉네임 금칙어 목록과 검사 |
 | `src/engine.ts` | 30초 회차: 문제 공개 → 마감·채점 → 결과 저장 → 대기 |
 | `src/daily.ts` | 하루 배치: 출제 계획, 난이도 조정, 탈퇴자 파기 |
+| `src/users.ts`, `src/notices.ts` | 제재·공지 명령 |
 | `src/seed.ts` | 개발용 예시 문제 |
 | `src/questions.ts` | 문제 등록·검수·신고 처리·암산 생성 명령 |
 
@@ -52,5 +67,5 @@ pnpm questions plan                       # 새 문제를 오늘부터 내도록
 - DB 읽기·쓰기는 `packages/db` (`rounds.ts`, `rankings.ts`, `users.ts`)
 
 ## 아직 없는 것
-- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 지표 집계, 제재·공지, 관리 API
-- 이용 정지 자동 해제, 요청 횟수 제한 (배포 전에 필요)
+- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 지표 집계, 4차 제재(계정 삭제·재가입 제한), 관리 API
+- 요청 횟수 제한 (배포 전에 필요)

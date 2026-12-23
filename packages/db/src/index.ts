@@ -8,5 +8,7 @@ export * from './question-math';
 export { planDay, replanToday } from './plan';
 export * from './maintenance';
 export * from './reports';
-export type { User, Session, Question, QuestionCategory, Round, Answer } from './generated/prisma/client';
+export * from './sanctions';
+export * from './notices';
+export type { User, Session, Question, QuestionCategory, Round, Answer, Sanction, Notice } from './generated/prisma/client';
 export { AnswerStatus, RoundStatus, UserStatus, CategoryGroup, QuestionReviewStatus, QuestionServeStatus } from './generated/prisma/client';

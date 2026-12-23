@@ -1,9 +1,9 @@
 /** REST와 WebSocket 인증 (실제 포트 + 테스트 DB) */
 import type { AddressInfo } from 'node:net';
 
-import { prepareRound, seedQuestions } from '@speed-quiz/db';
+import { addNotice, prepareRound, sanctionUser, seedQuestions } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
-import { AuthResponseSchema, MeSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
+import { AuthResponseSchema, MeSchema, NoticesResponseSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -106,6 +106,18 @@ it('닉네임: 금칙어는 처음 설정과 변경에서 모두 거절, 변경�
   expect((await call('GET', '/me', undefined, a.token)).json).toMatchObject({ nickname: '새이름' });
   await call('POST', '/me/withdraw', undefined, a.token);
   expect((await change('또변경')).status).toBe(403);
+});
+
+it('정지된 계정: 게임은 접속 불가, 알림에서 사유를 볼 수 있음. 기간이 끝나면 풀림', async () => {
+  const { token, me } = await login('폰A');
+  await addNotice(db, '점검', '새벽 4시', new Date(Date.now() - 1_000));
+  await sanctionUser(db, me.id, { days: 7, reason: '매크로 사용', voidScores: true });
+  expect(await socket(encodeClient('auth', { token, protocolVersion: 1 })).closed).toBe(WS_CLOSE.accountBlocked);
+  const { items } = NoticesResponseSchema.parse((await call('GET', '/notices', undefined, token)).json);
+  expect(items.map((n) => n.title)).toEqual([expect.stringContaining('이용이 정지'), '점검']);
+  expect(items[0]!.body).toContain('매크로 사용');
+  await db.user.update({ where: { id: me.id }, data: { suspendedUntil: new Date(Date.now() - 1) } });
+  expect((await call('GET', '/me', undefined, token)).json).toMatchObject({ status: 'active' });
 });
 
 it('문제 신고: 저장하고, 잘못된 요청과 이용할 수 없는 계정은 거절', async () => {

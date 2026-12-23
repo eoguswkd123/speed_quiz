@@ -1,4 +1,4 @@
-// 문제 신고 — 기획안 5.2, 8.4, 8.5. 제재·공지 테이블도 여기에 추가할 예정
+// 문제 신고·제재·공지 — 기획안 5.2, 8.3~8.5, 9.1
 
 /// 신고사유
 enum ReportReason {
@@ -51,4 +51,61 @@ model QuestionReport {
   @@index([roundId])
   @@index([userId])
   @@map("question_reports")
+}
+
+/// 제재종류 (기획안 8.3)
+enum SanctionType {
+  /// 닉네임 변경 — 부적절한 닉네임을 임시 닉네임으로 바꿈
+  nickname_change
+  /// 경고 — 1차
+  warning
+  /// 이용 정지 — 2차 7일, 3차 30일
+  suspension
+
+  @@map("sanction_type")
+}
+
+/// 제재 — 1건당 1행. 사유는 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.3)
+/// CHECK(마이그레이션 SQL): 이용 정지일 때만 종료일시, 닉네임 변경일 때만 이전닉네임
+model Sanction {
+  /// 제재ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id               String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 사용자ID — users.id
+  userId           String       @map("user_id") @db.Uuid
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 제재종류 — 닉네임 변경 / 경고 / 이용 정지
+  type             SanctionType
+  /// 제재사유 — 본인에게 그대로 보임
+  reason           String
+  /// 이전닉네임 — [개인정보] 바꾸기 전 닉네임. 이의 확인용. 닉네임 변경일 때만
+  previousNickname String?      @map("previous_nickname")
+  /// 정지종료일시 — 이용 정지일 때만. 실제 해제 시각은 users.suspended_until
+  endsAt           DateTime?    @map("ends_at") @db.Timestamptz(3)
+  /// 점수취소시작일시 — 이 시각부터 제재한 시각까지 시작한 회차의 점수·콤보를 랭킹에서 뺌. null이면 점수는 그대로
+  scoresVoidFrom   DateTime?    @map("scores_void_from") @db.Timestamptz(3)
+  /// 제재취소일시 — 이의가 받아들여진 시각. 취소하면 뺀 점수도 돌아옴
+  canceledAt       DateTime?    @map("canceled_at") @db.Timestamptz(3)
+  /// 생성일시 — 제재한 시각
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 수정일시 — 수정 시 트리거(set_updated_at)가 자동 갱신
+  updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("sanctions")
+}
+
+/// 공지 — 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제
+model Notice {
+  /// 공지ID — DB가 생성하는 시간순 UUID(uuidv7)
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 제목
+  title     String
+  /// 내용
+  body      String
+  /// 생성일시 — 올린 시각
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("notices")
 }

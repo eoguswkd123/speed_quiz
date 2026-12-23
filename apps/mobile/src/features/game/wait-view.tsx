@@ -1,10 +1,12 @@
 /** 대기 단계: 다음 문제까지 카운트다운 + 이번 시간 랭킹 + 21시 대결 안내 (기획안 8.1·9.1·10.3) */
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PHASE_OFFSETS, ROUND_MS } from '@speed-quiz/protocol';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useNotices } from '@/features/notices/use-notices';
 import { remainingUntil } from '@/services/clock';
 import { kstTime } from '@/services/kst';
 
@@ -26,9 +28,15 @@ function battleNotice(): string {
 export function WaitView({ view }: { view: Wait }) {
   // 진행 바 기준: 이 화면을 처음 그릴 때 남은 시간이 정상 대기보다 길면(중간 접속) 그 값을 씀
   const [totalMs] = useState(() => Math.max(WAIT_MS, remainingUntil(view.deadline)));
+  const { hasUnread } = useNotices();
 
   return (
     <View style={styles.wrap}>
+      {hasUnread && (
+        <Link href="/notices" style={styles.notice}>
+          <ThemedText type="smallBold">🔔 새 알림이 있어요</ThemedText>
+        </Link>
+      )}
       <ThemedText type="smallBold" themeColor="textSecondary" style={styles.center}>
         다음 문제까지
       </ThemedText>
@@ -71,6 +79,7 @@ export function WaitView({ view }: { view: Wait }) {
 const styles = StyleSheet.create({
   wrap: { flex: 1, gap: 20, justifyContent: 'center' },
   center: { textAlign: 'center' },
+  notice: { textAlign: 'center', paddingVertical: 8 },
   card: { borderRadius: 16, padding: 16, gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
 });

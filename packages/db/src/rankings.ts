@@ -40,18 +40,22 @@ export async function getRanking(
   const { from, to } = periodOf(type, period, now);
   const eligible = Prisma.sql`u.status = 'active' AND NOT u.is_operator AND u.nickname IS NOT NULL`;
   const inPeriod = Prisma.sql`r.starts_at >= ${from} AND r.starts_at < ${to}`;
+  // 제재로 취소된 점수·콤보 (기획안 8.3). 답안은 그대로 두므로 제재를 취소하면 돌아옴
+  const notVoided = Prisma.sql`NOT EXISTS (
+    SELECT 1 FROM sanctions s
+    WHERE s.user_id = a.user_id AND s.canceled_at IS NULL AND s.scores_void_from <= r.starts_at AND s.created_at > r.starts_at)`;
   const scores =
     type === 'combo'
       ? // 무효 회차도 콤보는 그대로 (기획안 8.4)
         Prisma.sql`
           SELECT DISTINCT ON (u.id) u.id, u.nickname, a.combo AS value, a.combo_ms_sum AS ms
           FROM rounds r JOIN answers a ON a.round_id = r.id JOIN users u ON u.id = a.user_id
-          WHERE ${inPeriod} AND a.status = 'correct' AND ${eligible}
+          WHERE ${inPeriod} AND a.status = 'correct' AND ${eligible} AND ${notVoided}
           ORDER BY u.id, a.combo DESC, a.combo_ms_sum`
       : Prisma.sql`
           SELECT u.id, u.nickname, (count(*) * 100)::int AS value, sum(a.client_elapsed_ms)::int AS ms
           FROM rounds r JOIN answers a ON a.round_id = r.id JOIN users u ON u.id = a.user_id
-          WHERE ${inPeriod} AND r.status = 'finished' AND a.status = 'correct' AND ${eligible}
+          WHERE ${inPeriod} AND r.status = 'finished' AND a.status = 'correct' AND ${eligible} AND ${notVoided}
           GROUP BY u.id`;
 
   const [rows, [count]] = await Promise.all([

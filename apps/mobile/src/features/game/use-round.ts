@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 import { useAppStateChange } from '@/services/app-state';
 import { now } from '@/services/clock';
 import { WS_URL } from '@/services/config';
+import { queryClient } from '@/services/query-client';
 import { GameSocket, type SocketStatus } from '@/services/socket/game-socket';
 import { useSession } from '@/stores/session';
 
@@ -52,6 +53,11 @@ export function useRound() {
         case 'round.question':
           // 새 문제면 초기화. 단, 백그라운드에 있는 동안 온 문제는 이미 이탈 상태
           leftAppRef.current = inBackground || (msg.data.resumed && leftAppRef.current);
+          break;
+        case 'notice':
+          // 새 공지·제재 → 목록을 다시 받고, 바뀌었을 수 있는 내 닉네임도 갱신
+          void queryClient.invalidateQueries({ queryKey: ['notices'] });
+          void refreshMe();
           break;
         case 'error':
           if (msg.data.code === 'unauthorized') void signOut();

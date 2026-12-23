@@ -136,16 +136,18 @@ export interface PlayerProgress {
  * 무응답은 저장하지 않으므로, 가장 최근 완료 회차에 답이 있을 때만 콤보가 이어짐. 중단된 회차는 없던 것으로 봄.
  */
 export async function loadProgress(db: Db, userId: string, dayStart: Date): Promise<PlayerProgress> {
-  const [recent, lastRound] = await Promise.all([
+  const [recent, lastRound, lastVoid] = await Promise.all([
     db.answer.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 20 }),
     db.round.findFirst({
       where: { status: { in: [RoundStatus.finished, RoundStatus.voided] } },
       orderBy: { startsAt: 'desc' },
     }),
+    db.sanction.findFirst({ where: { userId, canceledAt: null, scoresVoidFrom: { not: null } }, orderBy: { createdAt: 'desc' } }),
   ]);
   const firstStayed = recent.findIndex((a) => !a.hasLeftApp);
   const awayStreak = firstStayed === -1 ? recent.length : firstStayed;
   const last = recent[0];
-  const continues = last && lastRound && last.roundId === lastRound.id && lastRound.startsAt >= dayStart;
+  const voided = lastVoid && lastRound && lastVoid.createdAt > lastRound.startsAt; // 제재로 취소된 콤보
+  const continues = last && lastRound && last.roundId === lastRound.id && lastRound.startsAt >= dayStart && !voided;
   return { combo: continues ? last.combo : 0, comboMsSum: continues ? last.comboMsSum : 0, awayStreak };
 }
