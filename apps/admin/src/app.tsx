@@ -1,0 +1,72 @@
+/** 관리 웹 틀: 탭과 카테고리별 개수 */
+import type { CategoryCount } from '@speed-quiz/protocol/src/admin';
+import { useCallback, useEffect, useState } from 'react';
+
+import { api, messageOf } from './api';
+import { ImportPage } from './import-page';
+import { ListPage } from './list-page';
+import { ReviewPage } from './review-page';
+
+const TABS = { review: '검수', import: '문제 등록', approved: '승인 목록', reported: '신고·출제 중지', rejected: '탈락 목록' };
+/** 출시에 필요한 최소 개수 (기획안 2.4). 상한이 아니며 출시 뒤에도 계속 늘어남 */
+const GOAL = 2_880;
+
+export function App() {
+  const [tab, setTab] = useState<keyof typeof TABS>('review');
+  const [counts, setCounts] = useState<CategoryCount[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setCounts(await api.counts());
+      setError(null);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }, []);
+  useEffect(() => void refresh(), [refresh]);
+
+  const sum = (key: 'pending' | 'approved') => counts.reduce((n, c) => n + c[key], 0);
+
+  return (
+    <>
+      <header>
+        <h1>스피드 퀴즈 관리</h1>
+        <nav>
+          {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
+            <button key={t} type="button" aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>
+              {TABS[t]}
+              {t === 'review' && counts.length > 0 && ` ${sum('pending')}`}
+            </button>
+          ))}
+        </nav>
+        {counts.length > 0 && (
+          <p className="goal">
+            출제 가능 {sum('approved').toLocaleString()}개
+            <span className="muted">출시 목표 {GOAL.toLocaleString()}개 이상</span>
+          </p>
+        )}
+      </header>
+      <main>
+        {error && (
+          <p className="error" role="alert">
+            {error}{' '}
+            <button type="button" onClick={() => void refresh()}>
+              다시 시도
+            </button>
+          </p>
+        )}
+        {tab === 'review' && <ReviewPage counts={counts} onChanged={refresh} />}
+        {tab === 'import' && (
+          <ImportPage
+            onImported={() => {
+              void refresh();
+              setTab('review');
+            }}
+          />
+        )}
+        {(tab === 'approved' || tab === 'reported' || tab === 'rejected') && <ListPage key={tab} kind={tab} counts={counts} />}
+      </main>
+    </>
+  );
+}

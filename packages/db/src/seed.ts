@@ -6,6 +6,7 @@ export interface SeedQuestion {
   text: string;
   choices: [string, string, string, string];
   explanation?: string;
+  aiReason?: string;
 }
 
 /** 승인된 상태로 넣음. 같은 문제는 건너뛰고, 새로 넣은 개수를 반환 */
@@ -22,6 +23,7 @@ export async function seedQuestions(db: Db, questions: SeedQuestion[]): Promise<
       choice4: q.choices[3],
       answerNo: 1,
       explanation: q.explanation ?? null,
+      aiReason: q.aiReason ?? null,
       importBatch: 'dev-seed',
       reviewStatus: 'approved' as const,
       reviewedAt: new Date(),

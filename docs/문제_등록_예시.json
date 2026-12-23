@@ -1,12 +1,309 @@
 [
   {
     "category": "geography",
+    "difficulty": 1,
+    "text": "대한민국에서 가장 큰 섬은?",
+    "choices": ["거제도", "제주도", "진도", "강화도"],
+    "answerNo": 2,
+    "explanation": "제주도가 가장 크고 거제도가 두 번째",
+    "aiReason": "제주도 면적은 약 1,850㎢. 두 번째인 거제도는 약 380㎢"
+  },
+  {
+    "category": "geography",
+    "difficulty": 1,
+    "text": "사하라 사막이 있는 대륙은?",
+    "choices": ["아시아", "남아메리카", "오세아니아", "아프리카"],
+    "answerNo": 4,
+    "explanation": "사하라 사막은 아프리카 북부에 있음",
+    "aiReason": "사하라 사막은 아프리카 북부에 있음"
+  },
+  {
+    "category": "geography",
+    "difficulty": 2,
+    "text": "남한에서 가장 높은 산은?",
+    "choices": ["한라산", "지리산", "설악산", "덕유산"],
+    "answerNo": 1,
+    "explanation": "한라산은 약 1,947m",
+    "aiReason": "한라산 약 1,947m, 지리산 약 1,915m, 설악산 약 1,708m"
+  },
+  {
+    "category": "geography",
+    "difficulty": 2,
+    "text": "세계에서 가장 넓은 바다는?",
+    "choices": ["대서양", "인도양", "태평양", "북극해"],
+    "answerNo": 3,
+    "explanation": "태평양, 대서양, 인도양 순으로 넓음",
+    "aiReason": "넓이 순서는 태평양, 대서양, 인도양. 북극해는 오대양 중 가장 좁음"
+  },
+  {
+    "category": "geography",
+    "difficulty": 3,
+    "text": "캐나다의 수도는?",
+    "choices": ["토론토", "밴쿠버", "오타와", "몬트리올"],
+    "answerNo": 3,
+    "explanation": "토론토가 아니라 오타와가 수도",
+    "aiReason": "수도는 온타리오주 오타와. 토론토는 가장 큰 도시지만 수도가 아님"
+  },
+  {
+    "category": "geography",
+    "difficulty": 3,
+    "text": "튀르키예의 수도는?",
+    "choices": ["앙카라", "이스탄불", "이즈미르", "안탈리아"],
+    "answerNo": 1,
+    "explanation": "이스탄불이 아니라 앙카라가 수도",
+    "aiReason": "1923년부터 앙카라가 수도. 이스탄불은 가장 큰 도시지만 수도가 아님"
+  },
+  {
+    "category": "geography",
+    "difficulty": 4,
+    "text": "브라질의 수도는?",
+    "choices": ["상파울루", "리우데자네이루", "살바도르", "브라질리아"],
+    "answerNo": 4,
+    "explanation": "1960년에 새로 만든 계획도시로 수도를 옮김",
+    "aiReason": "1960년 리우데자네이루에서 브라질리아로 수도를 옮김"
+  },
+  {
+    "category": "geography",
+    "difficulty": 5,
+    "text": "적도가 지나는 나라는?",
+    "choices": ["칠레", "에콰도르", "멕시코", "이집트"],
+    "answerNo": 2,
+    "explanation": "에콰도르는 스페인어로 '적도'라는 뜻",
+    "aiReason": "적도는 에콰도르 수도 키토 근처를 지남. 칠레는 남반구, 멕시코와 이집트는 북반구에만 있음"
+  },
+  {
+    "category": "geography",
     "difficulty": 3,
     "text": "호주의 수도는?",
     "choices": ["캔버라", "시드니", "멜버른", "퍼스"],
     "answerNo": 1,
-    "explanation": null,
+    "explanation": "호주의 수도는 시드니가 아니라 캔버라",
     "aiReason": "호주 연방 정부 누리집. 가장 큰 도시는 시드니지만 수도는 캔버라"
+  },
+  {
+    "category": "science",
+    "difficulty": 2,
+    "text": "지구에서 가장 가까운 별은?",
+    "choices": ["북극성", "태양", "시리우스", "베텔게우스"],
+    "answerNo": 2,
+    "explanation": "태양도 스스로 빛을 내는 별",
+    "aiReason": "별(항성)은 스스로 빛을 내는 천체이며 태양까지 약 1억 5천만 km. 나머지는 모두 몇 광년 이상 떨어져 있음"
+  },
+  {
+    "category": "science",
+    "difficulty": 2,
+    "text": "태양계에서 가장 큰 행성은?",
+    "choices": ["토성", "해왕성", "지구", "목성"],
+    "answerNo": 4,
+    "explanation": "목성의 지름은 지구의 약 11배",
+    "aiReason": "목성의 지름은 지구의 약 11배, 토성은 약 9배"
+  },
+  {
+    "category": "science",
+    "difficulty": 3,
+    "text": "광합성할 때 식물이 흡수하는 기체는?",
+    "choices": ["이산화탄소", "산소", "질소", "수소"],
+    "answerNo": 1,
+    "explanation": "이산화탄소를 흡수하고 산소를 내보냄",
+    "aiReason": "광합성은 이산화탄소와 물로 양분을 만들고 산소를 내보냄"
+  },
+  {
+    "category": "science",
+    "difficulty": 3,
+    "text": "공기 중에 가장 많은 기체는?",
+    "choices": ["산소", "이산화탄소", "질소", "아르곤"],
+    "answerNo": 3,
+    "explanation": "공기의 약 78%가 질소",
+    "aiReason": "마른 공기의 부피 비율은 질소 약 78%, 산소 약 21%, 아르곤 약 0.9%"
+  },
+  {
+    "category": "science",
+    "difficulty": 4,
+    "text": "소금의 주성분은?",
+    "choices": ["염화칼륨", "탄산칼슘", "염화나트륨", "수산화나트륨"],
+    "answerNo": 3,
+    "explanation": "소금의 주성분은 염화나트륨(NaCl)",
+    "aiReason": "소금의 주성분은 염화나트륨(NaCl). 탄산칼슘은 석회석, 수산화나트륨은 양잿물의 주성분"
+  },
+  {
+    "category": "science",
+    "difficulty": 4,
+    "text": "인슐린을 만드는 장기는?",
+    "choices": ["간", "콩팥", "쓸개", "췌장"],
+    "answerNo": 4,
+    "explanation": "췌장은 이자라고도 함",
+    "aiReason": "인슐린은 췌장(이자)의 베타 세포에서 나옴"
+  },
+  {
+    "category": "history",
+    "difficulty": 1,
+    "text": "한산도 대첩을 이끈 장군은?",
+    "choices": ["권율", "이순신", "김유신", "강감찬"],
+    "answerNo": 2,
+    "explanation": "1592년 임진왜란 때 이순신이 이끈 해전",
+    "aiReason": "1592년 임진왜란 때 이순신이 이끈 해전. 권율은 행주 대첩을 이끎"
+  },
+  {
+    "category": "history",
+    "difficulty": 2,
+    "text": "고려를 세운 사람은?",
+    "choices": ["궁예", "견훤", "이성계", "왕건"],
+    "answerNo": 4,
+    "explanation": "918년 왕건이 고려를 세움",
+    "aiReason": "918년 왕건이 고려를 세움. 궁예는 후고구려, 견훤은 후백제, 이성계는 조선을 세움"
+  },
+  {
+    "category": "history",
+    "difficulty": 3,
+    "text": "대동여지도를 만든 사람은?",
+    "choices": ["김정호", "정약용", "장영실", "신윤복"],
+    "answerNo": 1,
+    "explanation": "김정호가 1861년에 만든 지도",
+    "aiReason": "1861년 김정호가 만듦"
+  },
+  {
+    "category": "history",
+    "difficulty": 3,
+    "text": "3·1 운동이 일어난 해는?",
+    "choices": ["1910년", "1926년", "1919년", "1945년"],
+    "answerNo": 3,
+    "explanation": "1919년 3월 1일에 시작된 독립운동",
+    "aiReason": "1910년은 국권 피탈, 1926년은 6·10 만세 운동, 1945년은 광복"
+  },
+  {
+    "category": "history",
+    "difficulty": 3,
+    "text": "팔만대장경을 보관하는 절은?",
+    "choices": ["불국사", "통도사", "해인사", "송광사"],
+    "answerNo": 3,
+    "explanation": "경남 합천에 있는 절",
+    "aiReason": "경남 합천 해인사 장경판전에 보관"
+  },
+  {
+    "category": "history",
+    "difficulty": 4,
+    "text": "고구려를 세운 사람은?",
+    "choices": ["주몽", "온조", "박혁거세", "김수로"],
+    "answerNo": 1,
+    "explanation": "주몽은 동명성왕",
+    "aiReason": "삼국사기 기준 주몽(동명성왕)이 고구려, 온조가 백제, 박혁거세가 신라를 세움. 김수로는 금관가야"
+  },
+  {
+    "category": "history",
+    "difficulty": 4,
+    "text": "귀주 대첩을 이끈 장군은?",
+    "choices": ["을지문덕", "윤관", "최영", "강감찬"],
+    "answerNo": 4,
+    "explanation": "1019년 강감찬이 거란군을 물리침",
+    "aiReason": "1019년 강감찬이 거란군을 물리침. 을지문덕은 살수 대첩, 윤관은 여진 정벌"
+  },
+  {
+    "category": "life",
+    "difficulty": 1,
+    "text": "화재 신고 번호는?",
+    "choices": ["112", "119", "114", "110"],
+    "answerNo": 2,
+    "explanation": "119는 화재·구조·구급 신고 번호",
+    "aiReason": "119는 화재·구조·구급, 112는 범죄 신고, 110은 정부 민원 상담"
+  },
+  {
+    "category": "life",
+    "difficulty": 1,
+    "text": "두부의 주재료는?",
+    "choices": ["쌀", "밀", "감자", "콩"],
+    "answerNo": 4,
+    "explanation": "콩을 갈아 만든 두유를 굳힌 음식",
+    "aiReason": "두부는 콩을 갈아 만든 두유를 굳힌 음식"
+  },
+  {
+    "category": "life",
+    "difficulty": 2,
+    "text": "동지에 먹는 대표 음식은?",
+    "choices": ["팥죽", "떡국", "송편", "오곡밥"],
+    "answerNo": 1,
+    "explanation": "동지에는 팥죽을 먹는 풍습이 있음",
+    "aiReason": "떡국은 설날, 송편은 추석, 오곡밥은 정월 대보름 음식"
+  },
+  {
+    "category": "life",
+    "difficulty": 2,
+    "text": "설날은 음력 며칠일까?",
+    "choices": ["1월 15일", "5월 5일", "1월 1일", "8월 15일"],
+    "answerNo": 3,
+    "explanation": "설날은 음력 1월 1일",
+    "aiReason": "음력 1월 15일은 정월 대보름, 5월 5일은 단오, 8월 15일은 추석"
+  },
+  {
+    "category": "life",
+    "difficulty": 3,
+    "text": "하루는 모두 몇 분일까?",
+    "choices": ["1240분", "1400분", "1440분", "1640분"],
+    "answerNo": 3,
+    "explanation": "24 × 60 = 1440",
+    "aiReason": "24시간 × 60분 = 1,440분"
+  },
+  {
+    "category": "life",
+    "difficulty": 3,
+    "text": "1평은 약 몇 제곱미터일까?",
+    "choices": ["3.3㎡", "2.2㎡", "4.4㎡", "5.5㎡"],
+    "answerNo": 1,
+    "explanation": "1평은 약 3.3㎡",
+    "aiReason": "1평은 약 3.3058㎡"
+  },
+  {
+    "category": "life",
+    "difficulty": 4,
+    "text": "24절기 중 봄이 시작되는 절기는?",
+    "choices": ["춘분", "우수", "경칩", "입춘"],
+    "answerNo": 4,
+    "explanation": "입춘은 '봄이 들어선다'는 뜻",
+    "aiReason": "입춘은 양력 2월 4일 무렵이고 봄의 첫 절기. 우수, 경칩, 춘분이 차례로 뒤에 옴"
+  },
+  {
+    "category": "life",
+    "difficulty": 5,
+    "text": "1해리는 약 몇 미터일까?",
+    "choices": ["1609m", "1852m", "1000m", "2000m"],
+    "answerNo": 2,
+    "explanation": "바다와 하늘에서 쓰는 거리 단위",
+    "aiReason": "국제 해리는 1,852m로 정해져 있음. 약 1,609m는 육지에서 쓰는 1마일"
+  },
+  {
+    "category": "spelling",
+    "difficulty": 2,
+    "text": "바른 맞춤법은?",
+    "choices": ["오랫만", "오랜만", "오렌만", "오랬만"],
+    "answerNo": 2,
+    "explanation": "'오래간만'의 준말",
+    "aiReason": "표준국어대사전 '오랜만' 표제어. '오래간만'의 준말"
+  },
+  {
+    "category": "spelling",
+    "difficulty": 2,
+    "text": "바른 맞춤법은?",
+    "choices": ["김치찌게", "김치찌계", "김치찌걔", "김치찌개"],
+    "answerNo": 4,
+    "explanation": "'찌개'가 표준어",
+    "aiReason": "표준국어대사전 '찌개' 표제어. '찌게'는 틀린 표기"
+  },
+  {
+    "category": "spelling",
+    "difficulty": 3,
+    "text": "바른 맞춤법은?",
+    "choices": ["며칠", "몇일", "몇칠", "며질"],
+    "answerNo": 1,
+    "explanation": "'며칠'만 표준어",
+    "aiReason": "한글 맞춤법 제27항 붙임 2: 어원이 분명하지 않은 것은 '며칠'처럼 소리대로 적음"
+  },
+  {
+    "category": "spelling",
+    "difficulty": 3,
+    "text": "바른 맞춤법은?",
+    "choices": ["육계장", "육게장", "육개장", "육걔장"],
+    "answerNo": 3,
+    "explanation": "닭(계)이 아니라 '개장국'에서 온 말",
+    "aiReason": "표준국어대사전 '육개장' 표제어. 쇠고기로 개장국처럼 끓인 국이라는 뜻이며, '육계장'은 틀린 표기"
   },
   {
     "category": "spelling",
@@ -19,12 +316,102 @@
   },
   {
     "category": "chosung",
+    "difficulty": 1,
+    "text": "ㅈㅈㄱ (탈것)",
+    "choices": ["자동차", "자전거", "지하철", "전동차"],
+    "answerNo": 2,
+    "explanation": "자전거의 초성은 ㅈㅈㄱ",
+    "aiReason": "자전거 ㅈㅈㄱ, 자동차 ㅈㄷㅊ, 지하철 ㅈㅎㅊ, 전동차 ㅈㄷㅊ"
+  },
+  {
+    "category": "chosung",
+    "difficulty": 2,
+    "text": "ㅂㅂㅂ (음식)",
+    "choices": ["볶음밥", "보리밥", "불고기", "비빔밥"],
+    "answerNo": 4,
+    "explanation": "비빔밥의 초성은 ㅂㅂㅂ",
+    "aiReason": "비빔밥 ㅂㅂㅂ, 볶음밥 ㅂㅇㅂ, 보리밥 ㅂㄹㅂ, 불고기 ㅂㄱㄱ"
+  },
+  {
+    "category": "chosung",
+    "difficulty": 2,
+    "text": "ㅎㅂㄹㄱ (꽃)",
+    "choices": ["해바라기", "해당화", "할미꽃", "호박꽃"],
+    "answerNo": 1,
+    "explanation": "해바라기의 초성은 ㅎㅂㄹㄱ",
+    "aiReason": "해바라기 ㅎㅂㄹㄱ, 해당화 ㅎㄷㅎ, 할미꽃 ㅎㅁㄲ, 호박꽃 ㅎㅂㄲ"
+  },
+  {
+    "category": "chosung",
+    "difficulty": 3,
+    "text": "ㄷㄷㅈ (동물)",
+    "choices": ["다람쥐", "도마뱀", "두더지", "두루미"],
+    "answerNo": 3,
+    "explanation": "두더지의 초성은 ㄷㄷㅈ",
+    "aiReason": "두더지 ㄷㄷㅈ, 다람쥐 ㄷㄹㅈ, 도마뱀 ㄷㅁㅂ, 두루미 ㄷㄹㅁ"
+  },
+  {
+    "category": "chosung",
     "difficulty": 2,
     "text": "ㄱㅇㅇ (동물)",
     "choices": ["고양이", "강아지", "거북이", "구렁이"],
     "answerNo": 1,
-    "explanation": null,
+    "explanation": "고양이의 초성은 ㄱㅇㅇ",
     "aiReason": "고양이의 초성은 ㄱㅇㅇ. 강아지 ㄱㅇㅈ, 거북이 ㄱㅂㅇ, 구렁이 ㄱㄹㅇ"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 2,
+    "text": "딸기가 직장을 잃으면?",
+    "choices": ["딸기잼", "딸기우유", "딸기시럽", "딸기빵"],
+    "answerNo": 3,
+    "explanation": "딸기 실업(시럽)",
+    "aiReason": "'실업'과 '시럽'의 소리가 같은 말장난. 다른 보기는 직장과 관련 없음"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 2,
+    "text": "사과가 웃으면?",
+    "choices": ["풋사과", "사과즙", "사과잼", "사과파이"],
+    "answerNo": 1,
+    "explanation": "웃음소리 '풋' + 사과",
+    "aiReason": "'풋' 하고 웃는 소리를 이용한 말장난. 다른 보기는 웃음과 관련 없음"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 3,
+    "text": "오리가 얼면?",
+    "choices": ["꽥꽥", "빙판", "오리털", "언덕"],
+    "answerNo": 4,
+    "explanation": "언 + 덕(duck, 오리)",
+    "aiReason": "'언'과 오리를 뜻하는 영어 '덕'을 합친 말장난"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 3,
+    "text": "자동차가 놀라면?",
+    "choices": ["카센터", "카놀라유", "카메라", "카레"],
+    "answerNo": 2,
+    "explanation": "카(car)가 놀라유",
+    "aiReason": "'카(자동차)가 놀라유'로 읽는 말장난. 다른 보기는 놀람과 관련 없음"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 3,
+    "text": "세상에서 가장 가난한 왕은?",
+    "choices": ["염라대왕", "최저임금", "용왕", "사자왕"],
+    "answerNo": 2,
+    "explanation": "최저 + 임금(왕)",
+    "aiReason": "품삯을 뜻하는 '임금'을 왕으로 읽는 말장난. 다른 보기는 가난과 관련 없음"
+  },
+  {
+    "category": "nonsense",
+    "difficulty": 4,
+    "text": "신발이 화나면?",
+    "choices": ["신발장", "운동화", "실내화", "신발끈"],
+    "answerNo": 4,
+    "explanation": "신 + 발끈",
+    "aiReason": "'발끈' 화를 내는 모습을 이용한 말장난. 다른 보기는 화와 관련 없음"
   },
   {
     "category": "nonsense",

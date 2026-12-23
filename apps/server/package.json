@@ -11,6 +11,7 @@
     "users": "tsx src/users.ts",
     "notices": "tsx src/notices.ts",
     "stats": "tsx src/stats.ts",
+    "admin": "tsx watch src/admin-main.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

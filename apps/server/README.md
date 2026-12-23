@@ -79,6 +79,7 @@ pnpm notices add "제목" "내용"           # 공지. list로 보고 delete 번
 |---|---|
 | `src/index.ts` | 시작·종료 |
 | `src/app.ts` | REST, WebSocket 연결과 인증 |
+| `src/admin.ts` | 관리 웹용 API (`pnpm admin`으로 따로 실행) |
 | `src/rate-limit.ts` | 요청 횟수 제한 (수치는 `RATE_LIMITS`) |
 | `src/nickname.ts` | 닉네임 금칙어 목록과 검사 |
 | `src/engine.ts` | 30초 회차: 문제 공개 → 마감·채점 → 결과 저장 → 대기 |
@@ -92,4 +93,4 @@ pnpm notices add "제목" "내용"           # 공지. list로 보고 delete 번
 - DB 읽기·쓰기는 `packages/db` (`rounds.ts`, `rankings.ts`, `users.ts`)
 
 ## 아직 없는 것
-- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 4차 제재(계정 삭제·재가입 제한), 관리 API
+- Play 게임즈 로그인 (`POST /auth/play-games`는 501), 4차 제재(계정 삭제·재가입 제한), 관리 웹의 로그인·신고·제재 화면
