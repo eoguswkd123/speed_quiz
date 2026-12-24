@@ -13,11 +13,16 @@ const CONFIRM = {
   void: { ask: '이 문제를 삭제할까요?', button: '삭제하고 점수 취소', done: '삭제했습니다' },
 };
 
-export function ResolvePanel({ question, onDone }: { question: ListedQuestion; onDone: (message: string) => void }) {
+interface Props {
+  question: ListedQuestion;
+  /** 자동으로 만든 문제는 검수로 보내지 않음 */
+  isAuto: boolean;
+  onDone: (message: string) => void;
+}
+
+export function ResolvePanel({ question, isAuto, onDone }: Props) {
   const [confirming, setConfirming] = useState<keyof typeof CONFIRM | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 암산은 자동 승인이라 검수로 보내지 않음 */
-  const isMath = question.category === 'math';
   const [error, setError] = useState<string | null>(null);
 
   async function resolve(type: ResolveRequest['type']) {
@@ -65,14 +70,14 @@ export function ResolvePanel({ question, onDone }: { question: ListedQuestion; o
             <button type="button" className="approve" disabled={busy} onClick={() => void resolve('keep')}>
               문제없음
             </button>
-            <button type="button" disabled={busy || isMath} onClick={() => setConfirming('review')}>
+            <button type="button" disabled={busy || isAuto} onClick={() => setConfirming('review')}>
               검수로 보내기
             </button>
             <button type="button" className="reject" disabled={busy} onClick={() => setConfirming('void')}>
               삭제
             </button>
           </div>
-          {isMath && <p className="muted">암산은 자동 승인이라 검수로 보내지 않습니다.</p>}
+          {isAuto && <p className="muted">자동으로 만든 문제는 검수로 보내지 않습니다.</p>}
         </>
       )}
       {error && (

@@ -105,7 +105,7 @@
 | 1 | `code` | 카테고리코드 | text | N |  | PK | 영문 소문자 코드. AI 등록 JSON의 category 값과 같음. 한 번 정하면 바꾸지 않음 |
 | 2 | `name` | 카테고리명 | text | N |  | UK | 화면·관리 웹 표시 이름 |
 | 3 | `category_group` | 카테고리그룹 | category_group | N |  |  | 상식 / 넌센스 / 계산 (문제를 만들 때 비율 참고용) |
-| 4 | `is_auto_generated` | 자동생성여부 | boolean | N | false |  | true면 프로그램이 문제를 만들어 검수 없이 승인 (암산만) |
+| 4 | `is_auto_generated` | 자동생성여부 | boolean | N | false |  | true면 프로그램이 문제를 만들어 검수 없이 승인 (암산, 끝말잇기) |
 | 5 | `is_active` | 사용여부 | boolean | N | true |  | false면 이 카테고리 문제는 게임에 나오지 않음 (문제·기록은 남음) |
 | 6 | `sort_order` | 정렬순서 | integer | N | 0 |  | 관리 웹 목록 순서 |
 | 7 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |
@@ -284,7 +284,7 @@
 |  |  | `wrong` | 오답 |
 |  |  | `invalid` | 검증 실패 — 답안 시간이 너무 짧거나 서버 시간과 맞지 않음 (기획안 9.3) |
 |  |  | `away_void` | 이탈 무효 — 이탈 후 답안 연속 3번째부터. 참여자·순위·정답률 집계에서 제외 (아키텍처 2.4) |
-| `category_group` | 카테고리그룹 | `general` | 상식 (맞춤법·속담·초성 포함) |
+| `category_group` | 카테고리그룹 | `general` | 상식 (맞춤법·속담·초성·연상·끝말잇기 포함) |
 |  |  | `nonsense` | 넌센스 |
 |  |  | `calculation` | 계산 — 암산 (프로그램 생성) |
 | `metric_dimension` | 지표구분 | `age_band` | 연령대 — 값은 users.age_band와 같음. 없으면 unknown |

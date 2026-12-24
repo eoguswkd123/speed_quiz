@@ -105,6 +105,25 @@ it('승인 목록에는 출제 중인 문제만, 신고 목록에는 신고됐�
   expect((await list('approved')).map((q) => q.id)).toEqual([a!.id, b!.id].filter((id) => id !== questionId));
 });
 
+it('승인한 문제 탈락: 이미 출제됐어도 승인 목록에서 탈락 목록으로. 사유가 꼭 있어야 하고, 신고는 처리한 것으로 닫음', async () => {
+  await add([Q]);
+  const [q] = await pending();
+  const reject = (reason: string) => call('POST', `/questions/${q!.id}/reject`, { reason });
+  expect((await reject('애매함')).status).toBe(409); // 검수 대기 문제는 검수 탭에서
+  await call('POST', `/questions/${q!.id}/review`, { rejectReason: null });
+  const round = await prepareRound(db, new Date(Math.floor(Date.now() / 30_000) * 30_000));
+  await markServed(db, round!.id);
+  await reportQuestion(db, (await createDevUser(db, 'r1', null)).id, round!.id, 'error');
+
+  expect((await reject(' ')).status).toBe(400);
+  expect((await reject('너무 쉬움')).status).toBe(200);
+  expect(await list('approved')).toEqual([]);
+  expect(await list('reported')).toEqual([]);
+  expect(await list('rejected')).toMatchObject([{ id: q!.id, rejectReason: '너무 쉬움' }]);
+  expect(await prepareRound(db, new Date(Math.floor(Date.now() / 30_000) * 30_000 + 30_000))).toBeNull(); // 더 나오지 않음
+  expect((await reject('너무 쉬움')).status).toBe(409);
+});
+
 it('신고 처리: 문제없음은 승인 목록, 검수로 보내기는 검수 대기, 삭제는 탈락 목록으로. 뒤의 둘은 오늘 점수 취소', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00+09:00') });
   const resolve = (id: string, body: unknown) => call('POST', `/questions/${id}/resolve`, body);
@@ -156,15 +175,15 @@ it('신고 처리: 문제없음은 승인 목록, 검수로 보내기는 검수 
   expect((await list('approved')).find((q) => q.id === fix.id)).toMatchObject({ answerNo: 2, answerCount: 0, reports: { error: 0 } });
 });
 
-it('신고된 암산은 검수로 보내지 않고 문제없음이나 삭제만', async () => {
+it('신고된 암산·끝말잇기는 검수로 보내지 않고 문제없음이나 삭제만', async () => {
   const data = { categoryCode: 'math', difficulty: 2, aiDifficulty: 2, choice1: '42', choice2: '52', choice3: '41', choice4: '44', answerNo: 1 };
   const paused = { reviewStatus: 'approved' as const, reviewedAt: new Date(), serveStatus: 'paused' as const, pauseReason: '신고 3건' };
   const [a, b] = [
     await db.question.create({ data: { ...data, ...paused, questionText: '12 + 30 = ?' } }),
-    await db.question.create({ data: { ...data, ...paused, questionText: '22 + 20 = ?' } }),
+    await db.question.create({ data: { ...data, ...paused, categoryCode: 'wordchain', questionText: '끝말잇기\n개미 → ? → 기차' } }),
   ];
   const resolve = async (id: string, type: string) => (await call('POST', `/questions/${id}/resolve`, { type })).status;
-  expect(await resolve(a.id, 'review')).toBe(400);
+  expect([await resolve(a.id, 'review'), await resolve(b.id, 'review')]).toEqual([400, 400]);
   expect((await list('reported')).length).toBe(2);
   expect(await resolve(a.id, 'keep')).toBe(200);
   expect(await resolve(b.id, 'void')).toBe(200);

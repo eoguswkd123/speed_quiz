@@ -47,6 +47,7 @@ export const api = {
   list: async (kind: 'approved' | 'reported' | 'rejected') => (await call(ListedQuestionsSchema, 'GET', `/questions/${kind}`)).questions,
   save: async (id: string, draft: QuestionDraft) => (await call(QuestionListSchema, 'PUT', `/questions/${id}`, draft)).questions[0]!,
   review: (id: string, rejectReason: string | null) => call(OkSchema, 'POST', `/questions/${id}/review`, { rejectReason }),
+  reject: (id: string, reason: string) => call(OkSchema, 'POST', `/questions/${id}/reject`, { reason }),
   undo: (id: string) => call(OkSchema, 'POST', `/questions/${id}/undo`),
   resolve: async (id: string, request: ResolveRequest) => (await call(ResolveResultSchema, 'POST', `/questions/${id}/resolve`, request)).voided,
   import: (fileName: string, data: unknown, dryRun: boolean) =>

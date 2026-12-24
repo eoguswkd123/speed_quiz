@@ -5,6 +5,7 @@ export * from './rankings';
 export * from './seed';
 export * from './question-import';
 export * from './question-math';
+export * from './question-chain';
 export * from './maintenance';
 export * from './reports';
 export * from './sanctions';

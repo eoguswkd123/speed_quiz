@@ -108,6 +108,14 @@ describe('일괄 등록', () => {
     expect(await reasonsOf({ ...base, text: '이 숫자는?', choices: [[math.choice1, math.choice2, math.choice3, math.choice4][math.answerNo - 1], '가', '나', '다'] })).toEqual([]);
   });
 
+  it('연상 퀴즈는 다른 카테고리와 정답이 같아도 되고, 연상 퀴즈끼리는 거름', async () => {
+    await importQuestions(db, [base], 'a');
+    const hint = { ...base, category: 'association', text: '호주 · 수도 · 국회' };
+    expect(await reasonsOf(hint, { ...hint, text: '캥거루 · 시드니 아님 · 도시' })).toEqual(['파일 안에서 1번째 문제와 정답이 같음']);
+    await importQuestions(db, [hint], 'b');
+    expect(await reasonsOf({ ...hint, text: '오세아니아 · 계획도시 · 수도' })).toEqual(['정답이 같은 문제가 있음: 호주 · 수도 · 국회 (검수 대기)']);
+  });
+
   it('초성: 맞는 보기가 정답 하나뿐이어야 함', async () => {
     expect(initialsOf('꿀 벌')).toBe('ㄲㅂ');
     const c = { ...base, category: 'chosung' };

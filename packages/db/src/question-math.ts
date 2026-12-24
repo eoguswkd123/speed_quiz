@@ -1,5 +1,6 @@
 /** 암산 문제 자동 생성 (기획안 8.5). 계산으로 만들어 틀릴 수 없으므로 검수 없이 바로 승인 */
 import type { Db } from './client';
+import { between, insertAutoQuestions, oneOf, type AutoQuestion, type Random } from './question-auto';
 
 /**
  * 종류별 목표 개수 (합계 700). 몇 개를 넣든 이 비율에 맞게 모자란 종류부터 만듦.
@@ -18,17 +19,6 @@ export const MATH_TARGETS = {
 export type MathKind = keyof typeof MATH_TARGETS;
 const KINDS = Object.keys(MATH_TARGETS) as MathKind[];
 
-export interface MathQuestion {
-  text: string;
-  /** 첫 번째가 정답 */
-  choices: [string, string, string, string];
-  difficulty: number;
-  explanation: string;
-}
-
-type Random = () => number;
-const between = (random: Random, min: number, max: number): number => min + Math.floor(random() * (max - min + 1));
-const oneOf = <T>(random: Random, list: readonly T[]): T => list[between(random, 0, list.length - 1)]!;
 const won = (n: number): string => `${n.toLocaleString('ko-KR')}원`;
 
 /** unit은 답의 가장 작은 자리 (거스름돈은 100원) */
@@ -104,7 +94,7 @@ function blank(random: Random): [string, number, number] {
   ]);
 }
 
-export function makeMathQuestion(kind: MathKind, random: Random = Math.random): MathQuestion {
+export function makeMathQuestion(kind: MathKind, random: Random = Math.random): AutoQuestion {
   if (kind === 'change') {
     const paid = oneOf(random, [5_000, 10_000, 50_000]);
     let price: number;
@@ -113,7 +103,7 @@ export function makeMathQuestion(kind: MathKind, random: Random = Math.random): 
     const answer = paid - price;
     return {
       text: `${won(paid)} 내고 ${won(price)} 쓰면 거스름돈은?`,
-      choices: [answer, ...wrongAnswers(answer, random, 100)].map(won) as MathQuestion['choices'],
+      choices: [answer, ...wrongAnswers(answer, random, 100)].map(won) as AutoQuestion['choices'],
       difficulty: paid === 50_000 ? 3 : 2,
       explanation: `${won(paid)} - ${won(price)} = ${won(answer)}`,
     };
@@ -138,30 +128,25 @@ export function makeMathQuestion(kind: MathKind, random: Random = Math.random): 
     text = `${expression} = ?`;
     explanation = `${expression} = ${answer}`;
   }
-  return { text, choices: [answer, ...wrongAnswers(answer, random)].map(String) as MathQuestion['choices'], difficulty, explanation };
+  return { text, choices: [answer, ...wrongAnswers(answer, random)].map(String) as AutoQuestion['choices'], difficulty, explanation };
 }
 
 /** 이미 있는 식은 빼고 count개를 새로 넣음. 넣은 개수를 반환 */
 export async function addMathQuestions(db: Db, count: number, random: Random = Math.random): Promise<number> {
   const existing = await db.question.findMany({
     where: { categoryCode: 'math' },
-    select: { questionText: true, reviewStatus: true, serveStatus: true, answerNo: true },
+    select: { questionText: true, reviewStatus: true, serveStatus: true },
   });
   const used = new Set(existing.map((q) => q.questionText));
   const have = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<MathKind, number>;
-  const positions = [0, 0, 0, 0]; // 정답이 1~4번에 있는 개수
-  for (const q of existing) {
-    if (q.reviewStatus !== 'approved' || q.serveStatus !== 'available') continue;
-    have[mathKindOf(q.questionText)]++;
-    positions[q.answerNo - 1]!++;
-  }
+  for (const q of existing) if (q.reviewStatus === 'approved' && q.serveStatus === 'available') have[mathKindOf(q.questionText)]++;
 
-  const made: MathQuestion[] = [];
+  const made: AutoQuestion[] = [];
   let kinds = KINDS;
   while (made.length < count && kinds.length > 0) {
     // 목표에 비해 가장 모자란 종류
     const kind = kinds.reduce((a, b) => ((have[b] + 1) / MATH_TARGETS[b] < (have[a] + 1) / MATH_TARGETS[a] ? b : a));
-    let question: MathQuestion | null = null;
+    let question: AutoQuestion | null = null;
     for (let tries = 0; !question && tries < 500; tries++) {
       const q = makeMathQuestion(kind, random);
       if (!used.has(q.text)) question = q;
@@ -174,30 +159,5 @@ export async function addMathQuestions(db: Db, count: number, random: Random = M
     have[kind]++;
     made.push(question);
   }
-  const now = new Date();
-  const { count: added } = await db.question.createMany({
-    data: made.map(({ choices, ...q }) => {
-      // 첫 번째에 있던 정답을 지금 가장 적은 위치로 옮겨 1~4번을 고르게 맞춤 (같으면 랜덤)
-      const least = Math.min(...positions);
-      const at = oneOf(random, [0, 1, 2, 3].filter((i) => positions[i] === least));
-      positions[at]!++;
-      [choices[0], choices[at]] = [choices[at]!, choices[0]];
-      return {
-        categoryCode: 'math',
-        difficulty: q.difficulty,
-        aiDifficulty: q.difficulty,
-        questionText: q.text,
-        choice1: choices[0],
-        choice2: choices[1],
-        choice3: choices[2],
-        choice4: choices[3],
-        answerNo: at + 1,
-        explanation: q.explanation,
-        importBatch: 'auto-math',
-        reviewStatus: 'approved' as const,
-        reviewedAt: now,
-      };
-    }),
-  });
-  return added;
+  return insertAutoQuestions(db, 'math', made, random);
 }

@@ -5,15 +5,8 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api, messageOf } from './api';
 import { EditForm } from './edit-form';
 import { PendingList } from './pending-list';
+import { REASONS, RejectForm } from './reject-form';
 
-const REASONS = [
-  '정답이 둘 이상',
-  '너무 쉬움',
-  '너무 어려움',
-  '애매함',
-  '재미없음',
-  '부적절한 내용',
-];
 /** 이보다 오래 멈춰 있던 시간은 자리를 비운 것으로 보고 평균에서 뺌 */
 const IDLE_MS = 5 * 60_000;
 
@@ -218,7 +211,7 @@ export function ReviewPage({ counts, onChanged }: { counts: CategoryCount[]; onC
                 </button>
               </div>
             ) : (
-              <RejectForm key={question.id} busy={busy} onSubmit={(r) => void review(r)} onCancel={() => setMode('view')} />
+              <RejectForm key={question.id} showKeys busy={busy} onSubmit={(r) => void review(r)} onCancel={() => setMode('view')} />
             )}
           </article>
         )}
@@ -237,36 +230,6 @@ export function ReviewPage({ counts, onChanged }: { counts: CategoryCount[]; onC
         )}
       </section>
     </div>
-  );
-}
-
-function RejectForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (reason: string) => void; onCancel: () => void }) {
-  const [reason, setReason] = useState('');
-  return (
-    <form
-      className="reasons"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (reason.trim()) onSubmit(reason.trim());
-      }}>
-      <h3>탈락 사유</h3>
-      <div className="actions">
-        {REASONS.map((r, i) => (
-          <button key={r} type="button" disabled={busy} onClick={() => onSubmit(r)}>
-            {r} <kbd>{i + 1}</kbd>
-          </button>
-        ))}
-      </div>
-      <div className="actions">
-        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="직접 입력" aria-label="탈락 사유 직접 입력" />
-        <button type="submit" className="reject" disabled={busy || !reason.trim()}>
-          탈락
-        </button>
-        <button type="button" onClick={onCancel}>
-          취소 <kbd>Esc</kbd>
-        </button>
-      </div>
-    </form>
   );
 }
 
