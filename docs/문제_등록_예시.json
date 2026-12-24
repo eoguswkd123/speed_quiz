@@ -315,6 +315,15 @@
     "aiReason": "표준국어대사전 '설거지' 표제어. '설겆이'는 비표준어"
   },
   {
+    "category": "proverb",
+    "difficulty": 2,
+    "text": "가는 말이 고와야 ___",
+    "choices": ["오는 말이 곱다", "복이 온다", "친구가 는다", "말이 빠르다"],
+    "answerNo": 1,
+    "explanation": "내가 남에게 잘해야 남도 나에게 잘한다는 뜻",
+    "aiReason": "표준국어대사전 속담 '가는 말이 고와야 오는 말이 곱다'"
+  },
+  {
     "category": "chosung",
     "difficulty": 1,
     "text": "ㅈㅈㄱ (탈것)",

@@ -6,7 +6,9 @@ import {
   OkSchema,
   PlanResultSchema,
   QuestionListSchema,
+  ResolveResultSchema,
   type QuestionDraft,
+  type ResolveRequest,
 } from '@speed-quiz/protocol/src/admin';
 import type { z } from 'zod';
 
@@ -39,6 +41,7 @@ export const api = {
   save: async (id: string, draft: QuestionDraft) => (await call(QuestionListSchema, 'PUT', `/questions/${id}`, draft)).questions[0]!,
   review: (id: string, rejectReason: string | null) => call(OkSchema, 'POST', `/questions/${id}/review`, { rejectReason }),
   undo: (id: string) => call(OkSchema, 'POST', `/questions/${id}/undo`),
+  resolve: async (id: string, request: ResolveRequest) => (await call(ResolveResultSchema, 'POST', `/questions/${id}/resolve`, request)).voided,
   import: (fileName: string, data: unknown, dryRun: boolean) =>
     call(ImportResultSchema, 'POST', '/questions/import', { fileName, data, dryRun }),
   plan: async () => (await call(PlanResultSchema, 'POST', '/plan')).rounds,

@@ -162,9 +162,13 @@ export const pendingQuestions = (db: Db, category: string | null = null): Promis
 export const approvedQuestions = (db: Db): Promise<Question[]> =>
   db.question.findMany({ where: { reviewStatus: 'approved', serveStatus: 'available' }, orderBy: [{ reviewedAt: 'desc' }, { id: 'asc' }] });
 
-/** 최근에 탈락한 문제 (AI 지시문을 고칠 때 참고) */
+/** 최근에 탈락하거나 신고 처리로 삭제한 문제 (AI 지시문을 고칠 때 참고) */
 export const rejectedQuestions = (db: Db): Promise<Question[]> =>
-  db.question.findMany({ where: { reviewStatus: 'rejected' }, orderBy: { reviewedAt: 'desc' }, take: 200 });
+  db.question.findMany({
+    where: { OR: [{ reviewStatus: 'rejected' }, { serveStatus: 'deleted' }] },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: 200,
+  });
 
 export class QuestionInvalidError extends Error {}
 

@@ -50,6 +50,12 @@ export const PlanResultSchema = z.object({ rounds: z.number() });
 /** 사유가 없으면 승인, 있으면 탈락 */
 export const ReviewRequestSchema = z.object({ rejectReason: z.string().trim().min(1).max(200).nullable() });
 
+/** 신고된 문제 처리. keep: 문제없음 / review: 검수로 보내기 / void: 삭제. review와 void는 오늘 점수를 취소 */
+export const ResolveRequestSchema = z.object({ type: z.enum(['keep', 'review', 'void']) });
+export type ResolveRequest = z.infer<typeof ResolveRequestSchema>;
+/** 점수를 취소한 회차 수 */
+export const ResolveResultSchema = z.object({ voided: z.number() });
+
 export const ImportRequestSchema = z.object({
   fileName: z.string().min(1).max(200),
   data: z.unknown(),

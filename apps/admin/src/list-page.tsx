@@ -1,8 +1,9 @@
 /** 문제 목록 탭: 승인, 신고·출제 중지, 탈락 */
 import type { CategoryCount, ListedQuestion } from '@speed-quiz/protocol/src/admin';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 
 import { api, messageOf } from './api';
+import { ResolvePanel } from './resolve-panel';
 
 export type ListKind = 'approved' | 'reported' | 'rejected';
 
@@ -36,7 +37,7 @@ const VIEWS: Record<ListKind, View> = {
   },
   reported: {
     title: '신고·출제 중지',
-    help: '신고가 3건 쌓이거나 정답률이 너무 높거나 낮으면 게임에서 빠집니다. 신고가 1~2건이면 확인할 때까지 계속 나옵니다. 처리는 터미널에서 pnpm questions reports로 합니다.',
+    help: '신고가 3건 쌓이거나 정답률이 너무 높거나 낮으면 게임에서 빠집니다. 신고가 1~2건이면 확인할 때까지 계속 나옵니다. 처리를 누르면 다시 내거나, 검수로 보내 고치거나, 삭제할 수 있습니다.',
     empty: '신고되거나 출제가 멈춘 문제가 없습니다.',
     columns: [
       ['상태', (q) => (q.paused ? <strong className="bad">출제 중지</strong> : '출제 중')],
@@ -47,7 +48,7 @@ const VIEWS: Record<ListKind, View> = {
   },
   rejected: {
     title: '탈락한 문제',
-    help: '최근에 탈락한 200개까지 보입니다.',
+    help: '검수에서 탈락했거나 신고로 삭제한 문제입니다. 최근 200개까지 보입니다.',
     empty: '탈락한 문제가 없습니다.',
     columns: [
       ['사유', (q) => q.rejectReason],
@@ -56,12 +57,14 @@ const VIEWS: Record<ListKind, View> = {
   },
 };
 
-export function ListPage({ kind, counts }: { kind: ListKind; counts: CategoryCount[] }) {
+export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: CategoryCount[]; onChanged: () => Promise<void> }) {
   const view = VIEWS[kind];
   const [list, setList] = useState<ListedQuestion[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [category, setCategory] = useState('');
   const [word, setWord] = useState('');
+  /** 처리 화면을 펼친 문제 */
+  const [openId, setOpenId] = useState<string | null>(null);
   useEffect(() => {
     api.list(kind).then(setList, (e: unknown) => setMessage(messageOf(e)));
   }, [kind]);
@@ -70,6 +73,13 @@ export function ListPage({ kind, counts }: { kind: ListKind; counts: CategoryCou
   const found = (list ?? []).filter(
     (q) => (!category || q.category === category) && [q.text, ...q.choices].some((t) => t.toLowerCase().includes(word.trim().toLowerCase())),
   );
+
+  const resolved = (id: string, text: string) => {
+    setList((qs) => qs!.filter((q) => q.id !== id));
+    setOpenId(null);
+    setMessage(text);
+    void onChanged();
+  };
 
   return (
     <section className="card">
@@ -109,24 +119,41 @@ export function ListPage({ kind, counts }: { kind: ListKind; counts: CategoryCou
                 {view.columns.map(([name]) => (
                   <th key={name}>{name}</th>
                 ))}
+                {kind === 'reported' && <th>처리</th>}
               </tr>
             </thead>
             <tbody>
               {found.slice(0, MAX_ROWS).map((q) => (
-                <tr key={q.id}>
-                  <td>{nameOf(q.category)}</td>
-                  <td>{q.text}</td>
-                  <td>
-                    {q.choices.map((c, i) => (
-                      <span key={i} className={i + 1 === q.answerNo ? 'pick good' : 'pick'}>
-                        {c}
-                      </span>
+                <Fragment key={q.id}>
+                  <tr>
+                    <td>{nameOf(q.category)}</td>
+                    <td>{q.text}</td>
+                    <td>
+                      {q.choices.map((c, i) => (
+                        <span key={i} className={i + 1 === q.answerNo ? 'pick good' : 'pick'}>
+                          {c}
+                        </span>
+                      ))}
+                    </td>
+                    {view.columns.map(([name, cell]) => (
+                      <td key={name}>{cell(q)}</td>
                     ))}
-                  </td>
-                  {view.columns.map(([name, cell]) => (
-                    <td key={name}>{cell(q)}</td>
-                  ))}
-                </tr>
+                    {kind === 'reported' && (
+                      <td>
+                        <button type="button" className="small" aria-expanded={openId === q.id} onClick={() => setOpenId(openId === q.id ? null : q.id)}>
+                          {openId === q.id ? '닫기' : '처리'}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                  {openId === q.id && (
+                    <tr>
+                      <td colSpan={view.columns.length + 4}>
+                        <ResolvePanel question={q} onDone={(text) => resolved(q.id, text)} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>

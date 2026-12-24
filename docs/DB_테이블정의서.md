@@ -105,7 +105,7 @@
 | 1 | `code` | 카테고리코드 | text | N |  | PK | 영문 소문자 코드. AI 등록 JSON의 category 값과 같음. 한 번 정하면 바꾸지 않음 |
 | 2 | `name` | 카테고리명 | text | N |  | UK | 화면·관리 웹 표시 이름 |
 | 3 | `category_group` | 카테고리그룹 | category_group | N |  |  | 상식 / 넌센스 / 계산 (출제 비율 계산용) |
-| 4 | `is_auto_generated` | 자동생성여부 | boolean | N | false |  | true면 프로그램이 문제를 만들어 문제별 검수 없이 승인 (속담은 원본 목록을 한 번 검수, 암산은 검수 불필요) |
+| 4 | `is_auto_generated` | 자동생성여부 | boolean | N | false |  | true면 프로그램이 문제를 만들어 검수 없이 승인 (암산만) |
 | 5 | `is_active` | 사용여부 | boolean | N | true |  | false면 이 카테고리 문제는 출제 계획에서 빠짐 (문제·기록은 남음) |
 | 6 | `sort_order` | 정렬순서 | integer | N | 0 |  | 관리 웹 목록 순서 |
 | 7 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |

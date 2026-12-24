@@ -65,7 +65,9 @@ export function App() {
             }}
           />
         )}
-        {(tab === 'approved' || tab === 'reported' || tab === 'rejected') && <ListPage key={tab} kind={tab} counts={counts} />}
+        {(tab === 'approved' || tab === 'reported' || tab === 'rejected') && (
+          <ListPage key={tab} kind={tab} counts={counts} onChanged={refresh} />
+        )}
       </main>
     </>
   );

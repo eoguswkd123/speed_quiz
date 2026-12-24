@@ -9,6 +9,9 @@ import { kstDayStart } from './rankings';
 const PAUSE_AT = 3;
 const REPORT_PAUSE_REASON = `신고 ${PAUSE_AT}건`;
 
+/** 틀린 내용으로 쌓인 통계는 버림 */
+const NO_STATS = { answerCount: 0, correctCount: 0, correctMsSum: 0, fastestCorrectMs: null };
+
 /** 신고 접수와 처리가 겹쳐도 순서대로 되게 문제 행을 잠금 */
 const lockQuestion = (tx: Prisma.TransactionClient, id: string) =>
   tx.$queryRaw`SELECT 1 FROM questions WHERE id = ${id}::uuid FOR UPDATE`;
@@ -58,6 +61,8 @@ export async function questionsToCheck(db: Db) {
   return rows.sort((a, b) => paused(b) - paused(a) || b.reports.length - a.reports.length);
 }
 
+const VOID_REASON = { void: '틀린 문제 (삭제)', fix: '정답 오류 (정정)', review: '문제 오류 (다시 검수)' };
+
 export type CheckDecision =
   /** 문제없음: 다시 출제 */
   | { type: 'keep' }
@@ -66,7 +71,9 @@ export type CheckDecision =
   /** 틀린 문제: 오늘 점수를 취소하고 삭제 */
   | { type: 'void' }
   /** 정답이 잘못 등록됨: 오늘 점수를 취소하고, 고쳐서 다시 출제 */
-  | { type: 'fix'; answerNo: number; explanation: string | null };
+  | { type: 'fix'; answerNo: number; explanation: string | null }
+  /** 고쳐야 함: 오늘 점수를 취소하고 검수 대기로. 고쳐서 다시 승인할 때까지 나오지 않음 */
+  | { type: 'review' };
 
 /**
  * 확인 결과 반영. 점수가 취소된 회차 수를 반환.
@@ -90,7 +97,7 @@ export async function resolveQuestion(
     }
 
     let voided = 0;
-    if (decision.type === 'void' || decision.type === 'fix') {
+    if (decision.type !== 'keep' && decision.type !== 'delete') {
       // 결과를 저장하기 전인 회차는 무효로 바꿀 수 없음. 다음 회차는 게임 서버가 이미 옛 내용으로 준비했을 수 있음
       const live = await tx.round.count({
         where: {
@@ -102,7 +109,7 @@ export async function resolveQuestion(
       if (live > 0) return 'busy';
       const { count } = await tx.round.updateMany({
         where: { questionId, status: 'finished', startsAt: { gte: new Date(kstDayStart(now.getTime())) } },
-        data: { status: 'voided', voidedAt: now, voidReason: decision.type === 'fix' ? '정답 오류 (정정)' : '틀린 문제 (삭제)' },
+        data: { status: 'voided', voidedAt: now, voidReason: VOID_REASON[decision.type] },
       });
       voided = count;
     }
@@ -119,13 +126,11 @@ export async function resolveQuestion(
                 pauseReason: null,
                 answerNo: decision.answerNo,
                 explanation: decision.explanation,
-                // 틀린 정답으로 쌓인 통계는 버림
-                answerCount: 0,
-                correctCount: 0,
-                correctMsSum: 0,
-                fastestCorrectMs: null,
+                ...NO_STATS,
               }
-            : { serveStatus: 'deleted' },
+            : decision.type === 'review'
+              ? { serveStatus: 'available', pauseReason: null, reviewStatus: 'pending', reviewedAt: null, reviewedBy: null, ...NO_STATS }
+              : { serveStatus: 'deleted' },
     });
     await tx.questionReport.updateMany({
       where: { questionId, status: 'pending' },

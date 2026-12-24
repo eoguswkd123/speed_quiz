@@ -28,11 +28,11 @@ nav button { border-color: transparent; background: none; }
 nav button[aria-current] { background: var(--bg); color: var(--accent); font-weight: 700; }
 .goal { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 
-main { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
-.review > section { display: grid; gap: 16px; align-content: start; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.review > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
 .filter { align-items: center; gap: 8px 16px; }
 .done { font-size: 0.85rem; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; gap: 18px; justify-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; justify-items: start; }
 .card > * { max-width: 100%; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; width: 100%; }
 
@@ -77,6 +77,9 @@ kbd { font: 0.75rem/1 ui-monospace, monospace; border: 1px solid currentColor; b
 .good { color: var(--good); font-weight: 700; }
 .bad { color: var(--bad); }
 td { min-width: 72px; }
+.small { padding: 3px 10px; }
+/* 표가 화면보다 넓어 옆으로 밀려도 처리 화면은 보이는 곳에 있게 함 */
+.panel { position: sticky; left: 10px; width: 640px; max-width: calc(100vw - 100px); display: grid; gap: 12px; }
 
 .error, .info { border-radius: 8px; padding: 10px 14px; width: 100%; }
 .error { background: var(--bad-bg); color: var(--bad); }

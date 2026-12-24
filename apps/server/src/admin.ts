@@ -13,6 +13,7 @@ import {
   questionsToCheck,
   rejectedQuestions,
   replanToday,
+  resolveQuestion,
   reviewQuestion,
   undoReview,
   updatePendingQuestion,
@@ -20,14 +21,20 @@ import {
   type Question,
 } from '@speed-quiz/db';
 import type { ReportReason } from '@speed-quiz/protocol';
-import { ImportRequestSchema, ReviewRequestSchema, type AdminQuestion, type ListedQuestion } from '@speed-quiz/protocol/src/admin';
+import {
+  ImportRequestSchema,
+  ResolveRequestSchema,
+  ReviewRequestSchema,
+  type AdminQuestion,
+  type ListedQuestion,
+} from '@speed-quiz/protocol/src/admin';
 
 import { logError } from './log';
 
 /** 문제 파일을 그대로 받으므로 게임 API보다 크게 */
 const MAX_BODY_BYTES = 5_000_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
-const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo)?$/;
+const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve)?$/;
 
 class AdminError extends Error {
   constructor(
@@ -63,6 +70,12 @@ const toListed = (q: Question & { reports?: { reason: ReportReason }[] }): Liste
     reports: { error: count('error'), inappropriate: count('inappropriate') },
   };
 };
+
+/** 신고 처리로 삭제한 문제는 검수에서 탈락한 문제와 구분되게 사유와 날짜를 채움 */
+const toRejected = (q: Question): ListedQuestion =>
+  q.serveStatus === 'deleted'
+    ? { ...toListed(q), rejectReason: `삭제: ${q.pauseReason ?? '신고'}`, reviewedAt: q.updatedAt.toISOString() }
+    : toListed(q);
 
 function hostOf(value: string | undefined): string | null {
   try {
@@ -110,7 +123,7 @@ export function createAdminApi(db: Db): Server {
     }
     if (route === 'GET /admin/questions/approved') return { questions: (await approvedQuestions(db)).map(toListed) };
     if (route === 'GET /admin/questions/reported') return { questions: (await questionsToCheck(db)).map(toListed) };
-    if (route === 'GET /admin/questions/rejected') return { questions: (await rejectedQuestions(db)).map(toListed) };
+    if (route === 'GET /admin/questions/rejected') return { questions: (await rejectedQuestions(db)).map(toRejected) };
     if (route === 'POST /admin/plan') return { rounds: await replanToday(db) };
     if (route === 'POST /admin/questions/import') {
       const body = ImportRequestSchema.safeParse(await readBody(req));
@@ -135,6 +148,19 @@ export function createAdminApi(db: Db): Server {
     if (id && method === 'POST' && action === '/undo') {
       if (!(await undoReview(db, id))) throw new AdminError(409, '이미 출제된 문제라 되돌릴 수 없습니다');
       return { ok: true };
+    }
+    if (id && method === 'POST' && action === '/resolve') {
+      const body = ResolveRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      const question = await db.question.findUnique({ where: { id }, select: { categoryCode: true } });
+      if (!question) throw new AdminError(404, '없는 문제입니다');
+      if (body.data.type === 'review' && question.categoryCode === 'math') {
+        throw new AdminError(400, '암산은 자동 승인이라 검수로 보내지 않습니다. 문제없음이나 삭제를 골라 주세요');
+      }
+      const voided = await resolveQuestion(db, id, body.data);
+      if (voided === 'busy') throw new AdminError(409, '지금 나오고 있는 문제입니다. 1분 뒤 다시 해 주세요');
+      if (voided === 'gone') throw new AdminError(409, '이미 처리한 문제입니다');
+      return { voided };
     }
     throw new AdminError(404, '없는 주소입니다');
   }

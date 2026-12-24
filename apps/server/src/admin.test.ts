@@ -2,10 +2,10 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { createDevUser, markServed, prepareRound, reportQuestion } from '@speed-quiz/db';
+import { createDevUser, finishRound, markServed, prepareRound, reportQuestion } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
-import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createAdminApi } from './admin';
 
@@ -19,6 +19,7 @@ beforeEach(async () => {
   port = (server.address() as AddressInfo).port;
 });
 afterEach(async () => {
+  vi.useRealTimers();
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
 });
@@ -37,6 +38,7 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
 }
 const Q = { category: 'geography', difficulty: 2, text: '호주의 수도는?', choices: ['캔버라', '시드니', '멜버른', '퍼스'], answerNo: 1, explanation: null, aiReason: '호주 정부' };
 const add = (data: unknown, dryRun = false) => call('POST', '/questions/import', { fileName: 'a.json', data, dryRun });
+const list = async (kind: string) => ListedQuestionsSchema.parse((await call('GET', `/questions/${kind}`)).json).questions;
 const pending = async (query = '') => QuestionListSchema.parse((await call('GET', `/questions/pending${query}`)).json).questions;
 
 it('파일 검사 → 등록 → 카테고리별 목록', async () => {
@@ -82,7 +84,6 @@ it('승인·탈락 → 두 번 검수하지 않음 → 되돌리기. 이미 출�
 });
 
 it('승인 목록에는 출제 중인 문제만, 신고 목록에는 신고됐거나 멈춘 문제만', async () => {
-  const list = async (kind: string) => ListedQuestionsSchema.parse((await call('GET', `/questions/${kind}`)).json).questions;
   await add([Q, { ...Q, text: '다른 문제' }]);
   const [a, b] = await pending();
   for (const q of [a!, b!]) await call('POST', `/questions/${q.id}/review`, { rejectReason: null });
@@ -99,6 +100,83 @@ it('승인 목록에는 출제 중인 문제만, 신고 목록에는 신고됐�
   await report(3);
   expect(await list('reported')).toMatchObject([{ paused: true, pauseReason: '신고 3건', reports: { error: 2, inappropriate: 1 } }]);
   expect((await list('approved')).map((q) => q.id)).toEqual([a!.id, b!.id].filter((id) => id !== questionId));
+});
+
+it('신고 처리: 문제없음은 승인 목록, 검수로 보내기는 검수 대기, 삭제는 탈락 목록으로. 뒤의 둘은 오늘 점수 취소', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00+09:00') });
+  const resolve = (id: string, body: unknown) => call('POST', `/questions/${id}/resolve`, body);
+  const user = (await createDevUser(db, 'r', null)).id;
+  /** 문제 하나를 승인해 minutesAgo분 전에 냈고 신고됨 */
+  const reported = async (text: string, minutesAgo: number, finish = true) => {
+    await add([{ ...Q, text }]);
+    const [q] = await pending();
+    await call('POST', `/questions/${q!.id}/review`, { rejectReason: null });
+    const round = await db.round.create({
+      data: { startsAt: new Date(Date.now() - minutesAgo * 60_000), questionId: q!.id, choiceOrder: [1, 2, 3, 4] },
+    });
+    if (finish) {
+      const answer = { userId: user, status: 'correct' as const, choiceNo: 1, clientElapsedMs: 1_000, serverElapsedMs: 1_100, comboMsSum: 1_000, combo: 1 };
+      await finishRound(db, round.id, [answer]);
+    }
+    expect(await reportQuestion(db, user, round.id, 'error')).toBe(true);
+    return { id: q!.id, roundId: round.id };
+  };
+  const voided = async (id: string) => (await db.round.findUniqueOrThrow({ where: { id } })).status === 'voided';
+
+  const [ok, fix, bad, live] = [await reported('가', 10), await reported('나', 20), await reported('다', 30), await reported('라', 0, false)];
+  expect((await list('reported')).length).toBe(4);
+
+  expect(await resolve(ok.id, { type: 'keep' })).toMatchObject({ status: 200, json: { voided: 0 } });
+  expect(await voided(ok.roundId)).toBe(false);
+  expect(await resolve(ok.id, { type: 'keep' })).toMatchObject({ status: 409, json: { message: '이미 처리한 문제입니다' } });
+
+  expect(await resolve(fix.id, { type: 'review' })).toMatchObject({ status: 200, json: { voided: 1 } });
+  expect(await voided(fix.roundId)).toBe(true);
+
+  await db.question.update({ where: { id: bad.id }, data: { serveStatus: 'paused', pauseReason: '신고 3건' } });
+  expect(await resolve(bad.id, { type: 'void' })).toMatchObject({ status: 200, json: { voided: 1 } });
+  expect(await voided(bad.roundId)).toBe(true);
+
+  expect((await resolve(live.id, { type: 'void' })).json.message).toContain('지금 나오고 있는 문제');
+  expect((await resolve(live.id, { type: 'delete' })).status).toBe(400);
+  expect((await resolve('00000000-0000-7000-8000-000000000000', { type: 'keep' })).status).toBe(404);
+
+  expect((await list('reported')).map((q) => q.id)).toEqual([live.id]);
+  expect(await list('rejected')).toMatchObject([{ id: bad.id, rejectReason: '삭제: 신고 3건' }]);
+  const approved = await list('approved');
+  expect(approved.map((q) => q.text).sort()).toEqual(['가', '라']);
+
+  // 검수에서 보기까지 고쳐 다시 승인하면 통계는 0부터
+  expect(await pending()).toMatchObject([{ id: fix.id }]);
+  expect((await call('PUT', `/questions/${fix.id}`, { ...Q, text: '나', choices: ['시드니', '캔버라', '다윈', '퍼스'], answerNo: 2 })).status).toBe(200);
+  expect((await call('POST', `/questions/${fix.id}/review`, { rejectReason: null })).status).toBe(200);
+  expect((await list('approved')).find((q) => q.id === fix.id)).toMatchObject({ answerNo: 2, answerCount: 0, reports: { error: 0 } });
+});
+
+it('신고된 암산은 검수로 보내지 않고 문제없음이나 삭제만', async () => {
+  const data = { categoryCode: 'math', difficulty: 2, aiDifficulty: 2, choice1: '42', choice2: '52', choice3: '41', choice4: '44', answerNo: 1 };
+  const paused = { reviewStatus: 'approved' as const, reviewedAt: new Date(), serveStatus: 'paused' as const, pauseReason: '신고 3건' };
+  const [a, b] = [
+    await db.question.create({ data: { ...data, ...paused, questionText: '12 + 30 = ?' } }),
+    await db.question.create({ data: { ...data, ...paused, questionText: '22 + 20 = ?' } }),
+  ];
+  const resolve = async (id: string, type: string) => (await call('POST', `/questions/${id}/resolve`, { type })).status;
+  expect(await resolve(a.id, 'review')).toBe(400);
+  expect((await list('reported')).length).toBe(2);
+  expect(await resolve(a.id, 'keep')).toBe(200);
+  expect(await resolve(b.id, 'void')).toBe(200);
+  expect(await pending()).toEqual([]);
+  expect((await list('approved')).map((q) => q.id)).toEqual([a.id]);
+});
+
+it('속담도 다른 문제처럼 등록 → 고치기 → 승인. 암산은 파일로 받지 않음', async () => {
+  const proverb = { ...Q, category: 'proverb', text: '가는 말이 고와야 ___', choices: ['오는 말이 곱다', '복이 온다', '친구가 는다', '말이 빠르다'] };
+  expect((await add([proverb, { ...Q, category: 'math', text: '1 + 1 = ?' }])).json).toMatchObject({ added: 1, problems: [{ no: 2 }] });
+  const [q] = await pending('?category=proverb');
+  expect((await call('PUT', `/questions/${q!.id}`, { ...proverb, difficulty: 1 })).json.questions[0].difficulty).toBe(1);
+  expect((await call('PUT', `/questions/${q!.id}`, { ...proverb, category: 'math' })).status).toBe(400);
+  expect((await call('POST', `/questions/${q!.id}/review`, { rejectReason: null })).status).toBe(200);
+  expect(await list('approved')).toMatchObject([{ category: 'proverb' }]);
 });
 
 it('다른 사이트나 다른 주소로 온 요청은 거절', async () => {
