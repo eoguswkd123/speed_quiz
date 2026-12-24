@@ -4,6 +4,7 @@ import { USER_PAGE_SIZE, type AdminUser, type AdminUsers, type UserKind } from '
 import { Fragment, useEffect, useState } from 'react';
 
 import { api, messageOf } from './api';
+import { Pager } from './pager';
 import { dateTime, seconds } from './time';
 import { UserPanel } from './user-panel';
 
@@ -192,19 +193,7 @@ export function UserPage() {
           </table>
         </div>
       )}
-      {data && pages > 1 && (
-        <div className="pager" role="navigation" aria-label="페이지">
-          <button type="button" disabled={page <= 1} onClick={() => turn(page - 1)}>
-            이전
-          </button>
-          <span>
-            {page} / {pages} 페이지
-          </span>
-          <button type="button" disabled={page >= pages} onClick={() => turn(page + 1)}>
-            다음
-          </button>
-        </div>
-      )}
+      {data && <Pager page={page} pages={pages} onTurn={turn} />}
     </section>
   );
 }

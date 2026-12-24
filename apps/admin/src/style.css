@@ -77,11 +77,15 @@ kbd { font: 0.75rem/1 ui-monospace, monospace; border: 1px solid currentColor; b
 .good { color: var(--good); font-weight: 700; }
 .bad { color: var(--bad); }
 td { min-width: 72px; }
+td.one-line { white-space: nowrap; }
+td.no { min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .small { padding: 3px 10px; }
 /* 표가 화면보다 넓어 옆으로 밀려도 처리 화면은 보이는 곳에 있게 함 */
 .panel { position: sticky; left: 10px; width: 640px; max-width: calc(100vw - 100px); display: grid; gap: 12px; }
 
-.pager { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; font-size: 0.9rem; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; width: 100%; font-size: 0.9rem; }
+.pager button { padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.pager [aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .wide { width: 940px; }
 .answers { max-height: 320px; overflow-y: auto; }
 .check { display: flex; align-items: center; gap: 8px; }

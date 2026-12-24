@@ -3,12 +3,13 @@ import type { CategoryCount, ListedQuestion } from '@speed-quiz/protocol/src/adm
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 
 import { api, messageOf } from './api';
+import { Pager } from './pager';
 import { ResolvePanel } from './resolve-panel';
 
 export type ListKind = 'approved' | 'reported' | 'rejected';
 
-/** 한 번에 그리는 줄 수. 나머지는 검색으로 찾음 */
-const MAX_ROWS = 200;
+/** 한 페이지에 보이는 줄 수 */
+const PAGE_SIZE = 100;
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ko-KR') : '-');
 const correctRate = (q: ListedQuestion) =>
@@ -24,10 +25,12 @@ interface View {
   empty: string;
   columns: [string, (q: ListedQuestion) => ReactNode][];
 }
+/** 글이 길 수 있어 줄을 바꿔도 되는 칸 */
+const LONG_COLUMNS = new Set(['신고', '멈춘 이유', '사유']);
 const VIEWS: Record<ListKind, View> = {
   approved: {
     title: '승인된 문제',
-    help: '게임에 나오는 문제입니다. 최근에 승인한 것부터 보입니다.',
+    help: '게임에 나오는 문제입니다.',
     empty: '승인된 문제가 없습니다.',
     columns: [
       ['출제', (q) => `${q.servedCount}회`],
@@ -57,12 +60,30 @@ const VIEWS: Record<ListKind, View> = {
   },
 };
 
+const reviewedTime = (q: ListedQuestion) => (q.reviewedAt ? Date.parse(q.reviewedAt) : 0);
+/** 아직 답한 사람이 없으면 정답률이 없으므로 어느 쪽으로 정렬해도 맨 뒤 */
+const byRate = (direction: 1 | -1) => (a: ListedQuestion, b: ListedQuestion) => {
+  if (!a.answerCount || !b.answerCount) return Number(!a.answerCount) - Number(!b.answerCount);
+  return direction * (a.correctCount / a.answerCount - b.correctCount / b.answerCount);
+};
+/** 승인 목록의 정렬. 값이 같으면 최근에 승인한 것부터 (서버가 주는 순서) */
+const SORTS: Record<string, { label: string; compare: (a: ListedQuestion, b: ListedQuestion) => number }> = {
+  servedMost: { label: '출제 많은 순', compare: (a, b) => b.servedCount - a.servedCount },
+  servedLeast: { label: '출제 적은 순', compare: (a, b) => a.servedCount - b.servedCount },
+  rateHigh: { label: '정답률 높은 순', compare: byRate(-1) },
+  rateLow: { label: '정답률 낮은 순', compare: byRate(1) },
+  newest: { label: '최신 승인일순', compare: (a, b) => reviewedTime(b) - reviewedTime(a) },
+  oldest: { label: '오래된 승인일순', compare: (a, b) => reviewedTime(a) - reviewedTime(b) },
+};
+
 export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: CategoryCount[]; onChanged: () => Promise<void> }) {
   const view = VIEWS[kind];
   const [list, setList] = useState<ListedQuestion[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [category, setCategory] = useState('');
   const [word, setWord] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [page, setPage] = useState(1);
   /** 처리 화면을 펼친 문제 */
   const [openId, setOpenId] = useState<string | null>(null);
   useEffect(() => {
@@ -73,6 +94,21 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
   const found = (list ?? []).filter(
     (q) => (!category || q.category === category) && [q.text, ...q.choices].some((t) => t.toLowerCase().includes(word.trim().toLowerCase())),
   );
+
+  const sorted = kind === 'approved' ? [...found].sort(SORTS[sort]!.compare) : found;
+  // 처리해서 줄이 줄면 마지막 페이지가 없어질 수 있음
+  const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const first = (current - 1) * PAGE_SIZE;
+  const shown =
+    pages > 1 && found.length === list?.length
+      ? `${(first + 1).toLocaleString()}~${Math.min(first + PAGE_SIZE, found.length).toLocaleString()}`
+      : found.length.toLocaleString();
+  const turn = (to: number) => {
+    setPage(to);
+    setOpenId(null);
+    window.scrollTo(0, 0);
+  };
 
   const resolved = (id: string, text: string) => {
     setList((qs) => qs!.filter((q) => q.id !== id));
@@ -92,7 +128,13 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
       </div>
       <div className="bar list-filter">
         <div className="actions">
-          <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="카테고리">
+          <select
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(1);
+            }}
+            aria-label="카테고리">
             <option value="">전체 카테고리</option>
             {counts.map((c) => (
               <option key={c.code} value={c.code}>
@@ -100,19 +142,48 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
               </option>
             ))}
           </select>
-          <input type="search" value={word} onChange={(e) => setWord(e.target.value)} placeholder="질문이나 보기 검색" aria-label="질문이나 보기 검색" />
+          {kind === 'approved' && (
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
+                setPage(1);
+              }}
+              aria-label="정렬">
+              {Object.entries(SORTS).map(([value, { label }]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            type="search"
+            value={word}
+            onChange={(e) => {
+              setWord(e.target.value);
+              setPage(1);
+            }}
+            placeholder="질문이나 보기 검색"
+            aria-label="질문이나 보기 검색"
+          />
         </div>
-        {list && <span>{found.length.toLocaleString()}개</span>}
+        {list && (
+          <span>
+            전체 {list.length.toLocaleString()}개 중 {shown}개
+          </span>
+        )}
       </div>
       {message && <p role="status">{message}</p>}
       {!list && !message && <p className="muted">불러오는 중…</p>}
       {list?.length === 0 && <p className="muted">{view.empty}</p>}
-      {found.length > MAX_ROWS && <p className="muted">{MAX_ROWS}개만 보입니다. 검색으로 좁혀 주세요</p>}
+      {list && list.length > 0 && found.length === 0 && <p className="muted">찾는 문제가 없습니다.</p>}
       {found.length > 0 && (
         <div className="scroll">
           <table>
             <thead>
               <tr>
+                <th>번호</th>
                 <th>카테고리</th>
                 <th>질문</th>
                 <th>보기</th>
@@ -123,20 +194,23 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
               </tr>
             </thead>
             <tbody>
-              {found.slice(0, MAX_ROWS).map((q) => (
+              {sorted.slice(first, first + PAGE_SIZE).map((q, i) => (
                 <Fragment key={q.id}>
                   <tr>
+                    <td className="no">{(first + i + 1).toLocaleString()}</td>
                     <td>{nameOf(q.category)}</td>
                     <td>{q.text}</td>
                     <td>
-                      {q.choices.map((c, i) => (
-                        <span key={i} className={i + 1 === q.answerNo ? 'pick good' : 'pick'}>
+                      {q.choices.map((c, n) => (
+                        <span key={n} className={n + 1 === q.answerNo ? 'pick good' : 'pick'}>
                           {c}
                         </span>
                       ))}
                     </td>
                     {view.columns.map(([name, cell]) => (
-                      <td key={name}>{cell(q)}</td>
+                      <td key={name} className={LONG_COLUMNS.has(name) ? undefined : 'one-line'}>
+                        {cell(q)}
+                      </td>
                     ))}
                     {kind === 'reported' && (
                       <td>
@@ -148,7 +222,7 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
                   </tr>
                   {openId === q.id && (
                     <tr>
-                      <td colSpan={view.columns.length + 4}>
+                      <td colSpan={view.columns.length + 5}>
                         <ResolvePanel question={q} onDone={(text) => resolved(q.id, text)} />
                       </td>
                     </tr>
@@ -159,6 +233,7 @@ export function ListPage({ kind, counts, onChanged }: { kind: ListKind; counts: 
           </table>
         </div>
       )}
+      <Pager page={current} pages={pages} onTurn={turn} />
     </section>
   );
 }
