@@ -105,7 +105,7 @@ describe('일괄 등록', () => {
 
     await addMathQuestions(db, 1);
     const math = await db.question.findFirstOrThrow({ where: { categoryCode: 'math' } });
-    expect(await reasonsOf({ ...base, text: '이 숫자는?', choices: [math.choice1, '가', '나', '다'] })).toEqual([]);
+    expect(await reasonsOf({ ...base, text: '이 숫자는?', choices: [[math.choice1, math.choice2, math.choice3, math.choice4][math.answerNo - 1], '가', '나', '다'] })).toEqual([]);
   });
 
   it('초성: 맞는 보기가 정답 하나뿐이어야 함', async () => {
@@ -169,7 +169,7 @@ describe('암산', () => {
     }
   });
 
-  it('곱하기 33개가 있을 때 658개를 넣으면 종류별 목표와 정확히 같음. 뺀 문제는 세지 않고 다시 만들지도 않음', async () => {
+  it('곱하기 33개가 있을 때 667개를 넣어 700개가 되면 종류별 목표와 정확히 같음. 뺀 문제는 세지 않고 다시 만들지도 않음', async () => {
     const texts = Array.from({ length: 40 }, (_, i) => `${11 + i} × 3 = ?`);
     await db.question.createMany({
       data: texts.map((questionText, i) => ({
@@ -177,17 +177,26 @@ describe('암산', () => {
         reviewStatus: 'approved' as const, reviewedAt: new Date(), serveStatus: i < 7 ? ('deleted' as const) : ('available' as const),
       })),
     });
-    expect(await addMathQuestions(db, 658)).toBe(658);
-    const all = await db.question.findMany({ select: { questionText: true, serveStatus: true } });
-    expect(new Set(all.map((q) => q.questionText)).size).toBe(698);
+    expect(await addMathQuestions(db, 667)).toBe(667);
+    const all = await db.question.findMany({ select: { questionText: true, serveStatus: true, answerNo: true } });
+    expect(new Set(all.map((q) => q.questionText)).size).toBe(707);
     const count: Record<string, number> = {};
     for (const q of all) if (q.serveStatus === 'available') count[mathKindOf(q.questionText)] = (count[mathKindOf(q.questionText)] ?? 0) + 1;
     expect(count).toEqual(MATH_TARGETS);
+    // 있던 문제의 정답이 모두 1번이어도 1~4번이 175개씩
+    expect([1, 2, 3, 4].map((n) => all.filter((q) => q.serveStatus === 'available' && q.answerNo === n).length)).toEqual([175, 175, 175, 175]);
   });
 
   it('여러 번 넣어도 같은 식이 겹치지 않고, 바로 승인됨', async () => {
     expect(await addMathQuestions(db, 200)).toBe(200);
     expect(await addMathQuestions(db, 100)).toBe(100);
+    const at = [0, 0, 0, 0];
+    for (const q of await db.question.findMany()) {
+      at[q.answerNo - 1]!++;
+      const answer = [q.choice1, q.choice2, q.choice3, q.choice4][q.answerNo - 1]!;
+      expect(num(answer)).toBe(solve(q.questionText));
+    }
+    expect(at).toEqual([75, 75, 75, 75]);
     const all = await db.question.findMany({ select: { questionText: true } });
     expect(new Set(all.map((q) => q.questionText)).size).toBe(300);
     expect((await questionCounts(db)).find((c) => c.name === '암산')).toMatchObject({ approved: 300, pending: 0 });

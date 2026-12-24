@@ -2,18 +2,18 @@
 import type { Db } from './client';
 
 /**
- * 종류별 목표 개수 (합계 691). 몇 개를 넣든 이 비율에 맞게 모자란 종류부터 만듦.
- * 계산식 6종류 209개, 거스름돈 241개, 빈칸 241개.
+ * 종류별 목표 개수 (합계 700). 몇 개를 넣든 이 비율에 맞게 모자란 종류부터 만듦.
+ * 계산식 6종류 234개(39개씩), 거스름돈 233개, 빈칸 233개로 셋이 거의 같음.
  */
 export const MATH_TARGETS = {
-  plusMinus: 36,
-  multiplyAdd: 36,
-  multiplySubtract: 36,
-  multiply: 33,
-  divide: 33,
-  percent: 35,
-  change: 241,
-  blank: 241,
+  plusMinus: 39,
+  multiplyAdd: 39,
+  multiplySubtract: 39,
+  multiply: 39,
+  divide: 39,
+  percent: 39,
+  change: 233,
+  blank: 233,
 };
 export type MathKind = keyof typeof MATH_TARGETS;
 const KINDS = Object.keys(MATH_TARGETS) as MathKind[];
@@ -145,11 +145,16 @@ export function makeMathQuestion(kind: MathKind, random: Random = Math.random): 
 export async function addMathQuestions(db: Db, count: number, random: Random = Math.random): Promise<number> {
   const existing = await db.question.findMany({
     where: { categoryCode: 'math' },
-    select: { questionText: true, reviewStatus: true, serveStatus: true },
+    select: { questionText: true, reviewStatus: true, serveStatus: true, answerNo: true },
   });
   const used = new Set(existing.map((q) => q.questionText));
   const have = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<MathKind, number>;
-  for (const q of existing) if (q.reviewStatus === 'approved' && q.serveStatus === 'available') have[mathKindOf(q.questionText)]++;
+  const positions = [0, 0, 0, 0]; // 정답이 1~4번에 있는 개수
+  for (const q of existing) {
+    if (q.reviewStatus !== 'approved' || q.serveStatus !== 'available') continue;
+    have[mathKindOf(q.questionText)]++;
+    positions[q.answerNo - 1]!++;
+  }
 
   const made: MathQuestion[] = [];
   let kinds = KINDS;
@@ -171,21 +176,28 @@ export async function addMathQuestions(db: Db, count: number, random: Random = M
   }
   const now = new Date();
   const { count: added } = await db.question.createMany({
-    data: made.map((q) => ({
-      categoryCode: 'math',
-      difficulty: q.difficulty,
-      aiDifficulty: q.difficulty,
-      questionText: q.text,
-      choice1: q.choices[0],
-      choice2: q.choices[1],
-      choice3: q.choices[2],
-      choice4: q.choices[3],
-      answerNo: 1,
-      explanation: q.explanation,
-      importBatch: 'auto-math',
-      reviewStatus: 'approved' as const,
-      reviewedAt: now,
-    })),
+    data: made.map(({ choices, ...q }) => {
+      // 첫 번째에 있던 정답을 지금 가장 적은 위치로 옮겨 1~4번을 고르게 맞춤 (같으면 랜덤)
+      const least = Math.min(...positions);
+      const at = oneOf(random, [0, 1, 2, 3].filter((i) => positions[i] === least));
+      positions[at]!++;
+      [choices[0], choices[at]] = [choices[at]!, choices[0]];
+      return {
+        categoryCode: 'math',
+        difficulty: q.difficulty,
+        aiDifficulty: q.difficulty,
+        questionText: q.text,
+        choice1: choices[0],
+        choice2: choices[1],
+        choice3: choices[2],
+        choice4: choices[3],
+        answerNo: at + 1,
+        explanation: q.explanation,
+        importBatch: 'auto-math',
+        reviewStatus: 'approved' as const,
+        reviewedAt: now,
+      };
+    }),
   });
   return added;
 }
