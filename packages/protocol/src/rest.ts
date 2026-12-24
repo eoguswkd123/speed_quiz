@@ -96,7 +96,14 @@ export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 export const ReportResponseSchema = z.object({ ok: z.literal(true) });
 
 /** GET /notices — 공지와 본인의 제재 알림, 최근 것부터 (기획안 9.1) */
-export const NoticeItemSchema = z.object({ id: z.string(), title: z.string(), body: z.string(), createdAt: z.string() });
+export const NoticeItemSchema = z.object({
+  id: z.string(),
+  /** 공지 / 본인의 제재 */
+  kind: z.enum(['notice', 'sanction']),
+  title: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+});
 export type NoticeItem = z.infer<typeof NoticeItemSchema>;
 export const NoticesResponseSchema = z.object({ items: z.array(NoticeItemSchema) });
 

@@ -23,7 +23,7 @@ p, ul, dl { margin: 0; }
 .muted { color: var(--muted); }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
-nav { display: flex; gap: 4px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav button { border-color: transparent; background: none; }
 nav button[aria-current] { background: var(--bg); color: var(--accent); font-weight: 700; }
 .goal { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
@@ -80,6 +80,9 @@ td { min-width: 72px; }
 .small { padding: 3px 10px; }
 /* 표가 화면보다 넓어 옆으로 밀려도 처리 화면은 보이는 곳에 있게 함 */
 .panel { position: sticky; left: 10px; width: 640px; max-width: calc(100vw - 100px); display: grid; gap: 12px; }
+
+.notice { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+.notice p { white-space: pre-wrap; }
 
 .error, .info { border-radius: 8px; padding: 10px 14px; width: 100%; }
 .error { background: var(--bad-bg); color: var(--bad); }

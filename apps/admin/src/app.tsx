@@ -5,9 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, messageOf } from './api';
 import { ImportPage } from './import-page';
 import { ListPage } from './list-page';
+import { NoticePage } from './notice-page';
 import { ReviewPage } from './review-page';
 
-const TABS = { review: '검수', import: '문제 등록', approved: '승인 목록', reported: '신고·출제 중지', rejected: '탈락 목록' };
+const TABS = { review: '검수', import: '문제 등록', approved: '승인 목록', reported: '신고·출제 중지', rejected: '탈락 목록', notices: '공지' };
 /** 출시에 필요한 최소 개수 (기획안 2.4). 상한이 아니며 출시 뒤에도 계속 늘어남 */
 const GOAL = 2_880;
 
@@ -65,6 +66,7 @@ export function App() {
             }}
           />
         )}
+        {tab === 'notices' && <NoticePage />}
         {(tab === 'approved' || tab === 'reported' || tab === 'rejected') && (
           <ListPage key={tab} kind={tab} counts={counts} onChanged={refresh} />
         )}

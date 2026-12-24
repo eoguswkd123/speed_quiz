@@ -1,4 +1,4 @@
-/** 공지 명령 (관리 웹이 생기기 전까지 터미널에서 사용, 기획안 9.1) */
+/** 공지 명령 (관리 웹의 공지 탭과 같은 일, 기획안 9.1) */
 import 'dotenv/config';
 
 import { addNotice, createDb, type Db } from '@speed-quiz/db';

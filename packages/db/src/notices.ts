@@ -11,6 +11,7 @@ const kstText = (d: Date): string =>
 
 export const noticeItem = (n: Notice): NoticeItem => ({
   id: n.id,
+  kind: 'notice',
   title: n.title,
   body: n.body,
   createdAt: n.createdAt.toISOString(),
@@ -19,7 +20,7 @@ export const noticeItem = (n: Notice): NoticeItem => ({
 export function sanctionItem(s: Sanction): NoticeItem {
   if (s.canceledAt) {
     const body = `${kstText(s.createdAt)}에 받은 제재(사유: ${s.reason})가 취소됐어요.`;
-    return { id: s.id, title: '제재가 취소됐어요', body, createdAt: s.canceledAt.toISOString() };
+    return { id: s.id, kind: 'sanction', title: '제재가 취소됐어요', body, createdAt: s.canceledAt.toISOString() };
   }
   const lines = [`사유: ${s.reason}`];
   if (s.scoresVoidFrom) lines.push('그날 그때까지 얻은 점수와 콤보는 랭킹에서 빠졌어요.');
@@ -27,7 +28,7 @@ export function sanctionItem(s: Sanction): NoticeItem {
   else lines.push('이의가 있으면 7일 안에 신청할 수 있어요.');
   const title =
     s.type === 'warning' ? '경고를 받았어요' : s.type === 'suspension' ? `${kstText(s.endsAt!)}까지 이용이 정지됐어요` : '닉네임이 변경됐어요';
-  return { id: s.id, title, body: lines.join('\n'), createdAt: s.createdAt.toISOString() };
+  return { id: s.id, kind: 'sanction', title, body: lines.join('\n'), createdAt: s.createdAt.toISOString() };
 }
 
 /** 알림 화면 목록. 최근 것부터 */
@@ -44,6 +45,13 @@ export async function listNotices(db: Db, userId: string): Promise<NoticeItem[]>
 
 export const addNotice = (db: Db, title: string, body: string, now = new Date()): Promise<Notice> =>
   db.notice.create({ data: { title, body, createdAt: now } });
+
+/** 관리 웹 공지 목록. 최근 것부터 */
+export const allNotices = async (db: Db): Promise<NoticeItem[]> =>
+  (await db.notice.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })).map(noticeItem);
+
+/** 공지 내리기. 이미 내렸으면 false */
+export const deleteNotice = async (db: Db, id: string): Promise<boolean> => (await db.notice.deleteMany({ where: { id } })).count > 0;
 
 /** 게임 서버가 게임 중인 사용자에게 적용할, since 뒤에 생긴 제재와 공지 */
 export async function recentModeration(db: Db, since: Date) {

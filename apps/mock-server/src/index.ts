@@ -102,7 +102,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (route === 'GET /notices') {
-      const items = [{ id: 'mock', title: '개발용 공지', body: '가짜 서버의 알림이에요.', createdAt: STARTED_AT }];
+      const items = [{ id: 'mock', kind: 'notice', title: '개발용 공지', body: '가짜 서버의 알림이에요.', createdAt: STARTED_AT }];
       return json(res, 200, { items });
     }
     if (route === 'POST /reports') {

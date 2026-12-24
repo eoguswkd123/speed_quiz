@@ -69,5 +69,6 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+/** Android는 NativeTabs가 탭 높이만큼 이미 비워 줌 → 더하면 두 번 비게 됨 */
+export const BottomTabInset = Platform.select({ ios: 50 }) ?? 0;
 export const MaxContentWidth = 800;

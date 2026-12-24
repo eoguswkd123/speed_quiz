@@ -12,9 +12,12 @@ import { kstTime } from '@/services/kst';
 
 import { Countdown } from './countdown';
 import type { RoundState } from './round-reducer';
+import { useTopSpace } from './use-top-space';
 
 type Wait = Extract<RoundState, { phase: 'wait' }>;
 
+/** 알림 한 줄 높이 (글자 20 + 위아래 8) */
+const NOTICE_HEIGHT = 36;
 /** 정상 대기 단계 길이 (결과 뒤 ~ 다음 문제). 중간 접속이면 더 길 수 있음 */
 const WAIT_MS = ROUND_MS - PHASE_OFFSETS.wait;
 
@@ -28,56 +31,64 @@ function battleNotice(): string {
 export function WaitView({ view }: { view: Wait }) {
   // 진행 바 기준: 이 화면을 처음 그릴 때 남은 시간이 정상 대기보다 길면(중간 접속) 그 값을 씀
   const [totalMs] = useState(() => Math.max(WAIT_MS, remainingUntil(view.deadline)));
-  const { hasUnread } = useNotices();
+  const { unread } = useNotices();
+  const topSpace = useTopSpace();
 
   return (
     <View style={styles.wrap}>
-      {hasUnread && (
-        <Link href="/notices" style={styles.notice}>
-          <ThemedText type="smallBold">🔔 새 알림이 있어요</ThemedText>
-        </Link>
-      )}
-      <ThemedText type="smallBold" themeColor="textSecondary" style={styles.center}>
-        다음 문제까지
-      </ThemedText>
-      <Countdown deadline={view.deadline} totalMs={totalMs} />
-
-      <ThemedText type="small" style={styles.center}>
-        {battleNotice()}
-      </ThemedText>
-
-      <ThemedView type="backgroundElement" style={styles.card}>
-        <ThemedText type="smallBold">이번 시간 랭킹 · {view.hourlyParticipants}명</ThemedText>
-        {view.hourlyTop.length === 0 ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            아직 아무도 없어요. 지금 맞히면 1위!
-          </ThemedText>
-        ) : (
-          view.hourlyTop.map((e) => (
-            <View key={`${e.rank}-${e.nickname}`} style={styles.row}>
-              <ThemedText type="small">
-                {e.rank}. {e.nickname}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {e.value}점
-              </ThemedText>
-            </View>
-          ))
+      {/* 위 여백 안에 두어 알림이 생겨도 아래 내용이 밀리지 않음 */}
+      <View style={[styles.noticeSlot, { height: Math.max(NOTICE_HEIGHT, topSpace) }]}>
+        {unread.latest && (
+          <Link href="/notices" numberOfLines={1} style={styles.notice}>
+            <ThemedText type="smallBold">🔔 {unread.latest.title}</ThemedText>
+          </Link>
         )}
-      </ThemedView>
-
-      {view.lastResult && (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-          직전 문제: {view.lastResult.my.status === 'correct' ? `정답 · ${view.lastResult.my.rank}위` : '못 맞힘'} · 콤보{' '}
-          {view.lastResult.my.combo}
+      </View>
+      <View style={styles.content}>
+        <Countdown deadline={view.deadline} totalMs={totalMs} />
+        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.center}>
+          다음 문제까지
         </ThemedText>
-      )}
+
+        <ThemedText type="small" style={styles.center}>
+          {battleNotice()}
+        </ThemedText>
+
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="smallBold">이번 시간 랭킹 · {view.hourlyParticipants}명</ThemedText>
+          {view.hourlyTop.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              아직 아무도 없어요. 지금 맞히면 1위!
+            </ThemedText>
+          ) : (
+            view.hourlyTop.map((e) => (
+              <View key={`${e.rank}-${e.nickname}`} style={styles.row}>
+                <ThemedText type="small">
+                  {e.rank}. {e.nickname}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {e.value}점
+                </ThemedText>
+              </View>
+            ))
+          )}
+        </ThemedView>
+
+        {view.lastResult && (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+            직전 문제: {view.lastResult.my.status === 'correct' ? `정답 · ${view.lastResult.my.rank}위` : '못 맞힘'} · 콤보{' '}
+            {view.lastResult.my.combo}
+          </ThemedText>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, gap: 20, justifyContent: 'center' },
+  wrap: { flex: 1 },
+  noticeSlot: { justifyContent: 'center' },
+  content: { gap: 20 },
   center: { textAlign: 'center' },
   notice: { textAlign: 'center', paddingVertical: 8 },
   card: { borderRadius: 16, padding: 16, gap: 8 },

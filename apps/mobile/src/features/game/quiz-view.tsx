@@ -12,6 +12,7 @@ import { now } from '@/services/clock';
 import { ChoiceButton, type ChoiceTone } from './choice-button';
 import { Countdown } from './countdown';
 import { questionShownAt, type RoundState } from './round-reducer';
+import { useTopSpace } from './use-top-space';
 
 type Quiz = Extract<RoundState, { phase: 'quiz' }>;
 
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function QuizView({ quiz, onAnswer }: Props) {
+  const paddingTop = useTopSpace();
   const shownAtRef = useRef<number | null>(null);
 
   const { resumed, receivedAt, elapsedAtReceipt } = quiz;
@@ -46,7 +48,7 @@ export function QuizView({ quiz, onAnswer }: Props) {
     !quiz.answer ? 'idle' : quiz.answer.choiceIndex === i ? 'selected' : 'dimmed';
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { paddingTop }]}>
       <Countdown deadline={deadline} totalMs={quiz.answerWindowMs} />
       <ThemedText type="subtitle" style={styles.question}>
         {quiz.text}
@@ -79,7 +81,7 @@ export function QuizView({ quiz, onAnswer }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, gap: 24, justifyContent: 'center' },
+  wrap: { flex: 1, gap: 24 },
   question: { textAlign: 'center', fontSize: 28, lineHeight: 38 },
   choices: { gap: 12 },
   center: { textAlign: 'center' },

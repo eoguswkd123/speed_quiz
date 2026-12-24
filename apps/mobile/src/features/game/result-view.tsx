@@ -1,7 +1,7 @@
 /** 결과 단계: 정답, 내 점수·답안 시간·문제 순위, 참여자 수, 콤보 (기획안 8.1·9.1) */
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PHASE_OFFSETS, REPORT_REASON_LABEL, ROUND_MS, type ReportReason, type ResultStatus } from '@speed-quiz/protocol';
 
 import { ThemedText } from '@/components/themed-text';
@@ -14,6 +14,7 @@ import { useSession } from '@/stores/session';
 import { ChoiceButton, type ChoiceTone } from './choice-button';
 import { Countdown } from './countdown';
 import type { RoundState } from './round-reducer';
+import { useTopSpace } from './use-top-space';
 
 type Result = Extract<RoundState, { phase: 'result' }>;
 
@@ -27,6 +28,7 @@ const HEADLINE: Record<ResultStatus, string> = {
 
 export function ResultView({ view }: { view: Result }) {
   const theme = useTheme();
+  const paddingTop = useTopSpace();
   const { result, choices, text } = view;
   const { my } = result;
 
@@ -42,7 +44,7 @@ export function ResultView({ view }: { view: Result }) {
     i === result.correctIndex ? 'correct' : i === my.choiceIndex ? 'wrong' : 'dimmed';
 
   return (
-    <View style={styles.wrap}>
+    <ScrollView contentContainerStyle={[styles.wrap, { paddingTop }]} showsVerticalScrollIndicator={false}>
       <ThemedText type="subtitle" style={[styles.center, { color: my.status === 'correct' ? theme.success : theme.danger }]}>
         {HEADLINE[my.status]}
       </ThemedText>
@@ -51,7 +53,7 @@ export function ResultView({ view }: { view: Result }) {
       {choices && (
         <View style={styles.choices}>
           {choices.map((c, i) => (
-            <ChoiceButton key={i} index={i} label={c} tone={toneOf(i)} disabled />
+            <ChoiceButton key={i} index={i} label={c} tone={toneOf(i)} disabled compact />
           ))}
         </View>
       )}
@@ -75,13 +77,15 @@ export function ResultView({ view }: { view: Result }) {
         </ThemedText>
       )}
 
-      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-        다음 문제까지
-      </ThemedText>
-      <Countdown deadline={view.deadline} totalMs={ROUND_MS - PHASE_OFFSETS.close} compact showBar={false} />
+      <View style={styles.next}>
+        <ThemedText type="small" themeColor="textSecondary">
+          다음 문제까지
+        </ThemedText>
+        <Countdown deadline={view.deadline} totalMs={ROUND_MS - PHASE_OFFSETS.close} compact showBar={false} />
+      </View>
 
       <ReportButton roundId={result.roundId} />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -135,7 +139,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, gap: 16, justifyContent: 'center' },
+  wrap: { gap: 16 },
+  next: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   center: { textAlign: 'center' },
   choices: { gap: 8 },
   card: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 16, padding: 16 },

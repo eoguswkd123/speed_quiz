@@ -18,7 +18,7 @@ export default function SettingsScreen() {
   const token = useSession((s) => s.token);
   const setMe = useSession((s) => s.setMe);
   const signOut = useSession((s) => s.signOut);
-  const { hasUnread } = useNotices();
+  const { unread } = useNotices();
 
   const doWithdraw = async () => {
     if (!token) return;
@@ -49,7 +49,7 @@ export default function SettingsScreen() {
         </ThemedView>
 
         <Link href="/notices">
-          <ThemedText>알림 보기{hasUnread ? ' 🔔' : ''}</ThemedText>
+          <ThemedText>알림 보기{unread.count > 0 ? ` 🔔 ${unread.count}` : ''}</ThemedText>
         </Link>
         {/* TODO: 고지 웹 페이지가 생기면 링크 (기획안 5.5), 문의 이메일 (8.4) */}
         <ThemedText themeColor="textSecondary">이용약관 · 개인정보처리방침 (준비 중)</ThemedText>

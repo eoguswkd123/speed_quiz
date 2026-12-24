@@ -55,7 +55,7 @@ pnpm users nickname 닉네임 "사유"        # 임시 닉네임으로 바꿈
 pnpm users warn 닉네임 "사유"            # 1차: 경고 + 오늘 점수 취소
 pnpm users suspend 닉네임 7 "사유"       # 2차 7일, 3차 30일 정지 + 오늘 점수 취소
 pnpm users cancel 닉네임                 # 가장 최근 경고·정지 취소 (점수도 돌아옴)
-pnpm notices add "제목" "내용"           # 공지. list로 보고 delete 번호로 내림
+pnpm notices add "제목" "내용"           # 공지. list로 보고 delete 번호로 내림 (관리 웹 공지 탭에서도 됨)
 ```
 - 사유는 그 사용자의 알림 화면에 그대로 보임. 의심 표시만으로 제재하지 말고 기록을 확인할 것 (기획안 8.3)
 - 게임 중인 사용자에게는 다음 문제 전에 적용. 정지는 기간이 끝난 뒤 처음 접속할 때 풀림

@@ -6,7 +6,10 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 
 import {
   QuestionInvalidError,
+  addNotice,
+  allNotices,
   approvedQuestions,
+  deleteNotice,
   importQuestions,
   pendingQuestions,
   questionCounts,
@@ -23,6 +26,9 @@ import {
 import type { ReportReason } from '@speed-quiz/protocol';
 import {
   ImportRequestSchema,
+  NOTICE_BODY_MAX,
+  NOTICE_TITLE_MAX,
+  NoticeRequestSchema,
   ResolveRequestSchema,
   ReviewRequestSchema,
   type AdminQuestion,
@@ -35,6 +41,7 @@ import { logError } from './log';
 const MAX_BODY_BYTES = 5_000_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve)?$/;
+const NOTICE_ROUTE = /^DELETE \/admin\/notices\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 class AdminError extends Error {
   constructor(
@@ -131,6 +138,21 @@ export function createAdminApi(db: Db): Server {
       const { fileName, data, dryRun } = body.data;
       if (!Array.isArray(data)) throw new AdminError(400, '파일은 문제 목록([ ... ])이어야 합니다');
       return importQuestions(db, data, `${fileName} ${new Date().toISOString()}`, dryRun);
+    }
+
+    if (route === 'GET /admin/notices') return { notices: await allNotices(db) };
+    if (route === 'POST /admin/notices') {
+      const body = NoticeRequestSchema.safeParse(await readBody(req));
+      if (!body.success) {
+        throw new AdminError(400, `제목(${NOTICE_TITLE_MAX}자까지)과 내용(${NOTICE_BODY_MAX.toLocaleString()}자까지)을 모두 적어 주세요`);
+      }
+      await addNotice(db, body.data.title, body.data.body);
+      return { ok: true };
+    }
+    const noticeId = NOTICE_ROUTE.exec(route)?.[1];
+    if (noticeId) {
+      if (!(await deleteNotice(db, noticeId))) throw new AdminError(409, '이미 내린 공지입니다');
+      return { ok: true };
     }
 
     const [, method, id, action] = QUESTION_ROUTE.exec(route) ?? [];

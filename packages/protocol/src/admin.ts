@@ -1,6 +1,8 @@
 /** 관리 웹 ↔ 관리 API 형식. 앱에는 필요 없어 index.ts에서 내보내지 않음 → '@speed-quiz/protocol/src/admin'으로 가져올 것 */
 import { z } from 'zod';
 
+import { NoticeItemSchema } from './rest';
+
 export const AdminQuestionSchema = z.object({
   id: z.string(),
   category: z.string(),
@@ -55,6 +57,16 @@ export const ResolveRequestSchema = z.object({ type: z.enum(['keep', 'review', '
 export type ResolveRequest = z.infer<typeof ResolveRequestSchema>;
 /** 점수를 취소한 회차 수 */
 export const ResolveResultSchema = z.object({ voided: z.number() });
+
+/** 공지. 모든 사용자의 알림 화면에 보임 */
+export const NOTICE_TITLE_MAX = 50;
+export const NOTICE_BODY_MAX = 1_000;
+export const NoticeRequestSchema = z.object({
+  title: z.string().trim().min(1).max(NOTICE_TITLE_MAX),
+  body: z.string().trim().min(1).max(NOTICE_BODY_MAX),
+});
+export type NoticeRequest = z.infer<typeof NoticeRequestSchema>;
+export const AdminNoticesSchema = z.object({ notices: z.array(NoticeItemSchema) });
 
 export const ImportRequestSchema = z.object({
   fileName: z.string().min(1).max(200),

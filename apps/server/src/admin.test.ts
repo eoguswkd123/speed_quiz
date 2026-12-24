@@ -2,9 +2,9 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { createDevUser, finishRound, markServed, prepareRound, reportQuestion } from '@speed-quiz/db';
+import { createDevUser, finishRound, listNotices, markServed, prepareRound, reportQuestion } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
-import { CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
+import { AdminNoticesSchema, CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createAdminApi } from './admin';
@@ -177,6 +177,24 @@ it('속담도 다른 문제처럼 등록 → 고치기 → 승인. 암산은 파
   expect((await call('PUT', `/questions/${q!.id}`, { ...proverb, category: 'math' })).status).toBe(400);
   expect((await call('POST', `/questions/${q!.id}/review`, { rejectReason: null })).status).toBe(200);
   expect(await list('approved')).toMatchObject([{ category: 'proverb' }]);
+});
+
+it('공지: 올리면 앱 알림에 보이고, 내리면 사라짐', async () => {
+  const user = await createDevUser(db, '공지확인', null);
+  const post = (title: string, body: string) => call('POST', '/notices', { title, body });
+  const notices = async () => AdminNoticesSchema.parse((await call('GET', '/notices')).json).notices;
+  expect((await post(' 점검 안내 ', '밤 12시에\n점검합니다')).status).toBe(200);
+  expect((await post('두 번째', '내용')).status).toBe(200);
+  expect(await notices()).toMatchObject([{ title: '두 번째' }, { title: '점검 안내', body: '밤 12시에\n점검합니다' }]);
+  expect(await listNotices(db, user.id)).toEqual(await notices());
+
+  for (const [title, body] of [['', '내용'], ['제목', '  '], ['가'.repeat(51), '내용'], ['제목', '가'.repeat(1_001)]]) {
+    expect((await post(title!, body!)).status).toBe(400);
+  }
+  const { id } = (await notices())[0]!;
+  expect((await call('DELETE', `/notices/${id}`)).status).toBe(200);
+  expect((await call('DELETE', `/notices/${id}`)).status).toBe(409);
+  expect((await listNotices(db, user.id)).map((n) => n.title)).toEqual(['점검 안내']);
 });
 
 it('다른 사이트나 다른 주소로 온 요청은 거절', async () => {

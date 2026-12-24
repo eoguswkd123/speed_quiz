@@ -1,5 +1,6 @@
 /** 관리 API 호출 + 응답 형식 검증 */
 import {
+  AdminNoticesSchema,
   CountsSchema,
   ImportResultSchema,
   ListedQuestionsSchema,
@@ -7,6 +8,7 @@ import {
   PlanResultSchema,
   QuestionListSchema,
   ResolveResultSchema,
+  type NoticeRequest,
   type QuestionDraft,
   type ResolveRequest,
 } from '@speed-quiz/protocol/src/admin';
@@ -44,6 +46,9 @@ export const api = {
   resolve: async (id: string, request: ResolveRequest) => (await call(ResolveResultSchema, 'POST', `/questions/${id}/resolve`, request)).voided,
   import: (fileName: string, data: unknown, dryRun: boolean) =>
     call(ImportResultSchema, 'POST', '/questions/import', { fileName, data, dryRun }),
+  notices: async () => (await call(AdminNoticesSchema, 'GET', '/notices')).notices,
+  addNotice: (notice: NoticeRequest) => call(OkSchema, 'POST', '/notices', notice),
+  deleteNotice: (id: string) => call(OkSchema, 'DELETE', `/notices/${id}`),
   plan: async () => (await call(PlanResultSchema, 'POST', '/plan')).rounds,
 };
 

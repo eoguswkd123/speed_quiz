@@ -10,11 +10,13 @@ interface Props {
   index: number;
   tone: ChoiceTone;
   disabled: boolean;
+  /** 누를 일이 없는 결과 화면에서는 낮게 */
+  compact?: boolean;
   /** onPressIn 시각으로 측정 — 손가락이 닿은 순간 (onPress는 손을 뗄 때라 느림) */
   onPressIn?: (index: number) => void;
 }
 
-export function ChoiceButton({ label, index, tone, disabled, onPressIn }: Props) {
+export function ChoiceButton({ label, index, tone, disabled, compact, onPressIn }: Props) {
   const theme = useTheme();
   const bg =
     tone === 'selected'
@@ -34,6 +36,7 @@ export function ChoiceButton({ label, index, tone, disabled, onPressIn }: Props)
       onPressIn={() => onPressIn?.(index)}
       style={({ pressed }) => [
         styles.btn,
+        compact && styles.compact,
         { backgroundColor: bg, opacity: tone === 'dimmed' ? 0.45 : pressed ? 0.8 : 1 },
       ]}>
       <ThemedText style={[styles.label, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -45,5 +48,6 @@ export function ChoiceButton({ label, index, tone, disabled, onPressIn }: Props)
 
 const styles = StyleSheet.create({
   btn: { minHeight: 64, borderRadius: 16, justifyContent: 'center', paddingHorizontal: 20 },
+  compact: { minHeight: 44, borderRadius: 12 },
   label: { fontSize: 20, fontWeight: 700, textAlign: 'center' },
 });
