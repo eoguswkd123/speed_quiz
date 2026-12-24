@@ -9,29 +9,44 @@ import {
   addNotice,
   allNotices,
   approvedQuestions,
+  cancelLastSanction,
   deleteNotice,
   importQuestions,
+  listUsers,
   pendingQuestions,
   questionCounts,
   questionsToCheck,
   rejectedQuestions,
+  replaceNickname,
   replanToday,
   resolveQuestion,
   reviewQuestion,
+  sanctionUser,
   undoReview,
   updatePendingQuestion,
+  userDetail,
   type Db,
   type Question,
+  type UserRow,
 } from '@speed-quiz/db';
 import type { ReportReason } from '@speed-quiz/protocol';
 import {
+  CancelSanctionRequestSchema,
   ImportRequestSchema,
   NOTICE_BODY_MAX,
   NOTICE_TITLE_MAX,
+  NicknameChangeRequestSchema,
   NoticeRequestSchema,
+  OperatorRequestSchema,
   ResolveRequestSchema,
   ReviewRequestSchema,
+  SANCTION_REASON_MAX,
+  SanctionRequestSchema,
+  USER_PAGE_SIZE,
+  UserKindSchema,
   type AdminQuestion,
+  type AdminUser,
+  type AdminUserDetail,
   type ListedQuestion,
 } from '@speed-quiz/protocol/src/admin';
 
@@ -42,6 +57,8 @@ const MAX_BODY_BYTES = 5_000_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve)?$/;
 const NOTICE_ROUTE = /^DELETE \/admin\/notices\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+const USER_ROUTE = /^(GET|POST) \/admin\/users\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sanction|\/nickname|\/operator|\/cancel)?$/;
+const REASON_MESSAGE = `사유를 적어 주세요 (${SANCTION_REASON_MAX}자까지)`;
 
 class AdminError extends Error {
   constructor(
@@ -84,6 +101,36 @@ const toRejected = (q: Question): ListedQuestion =>
     ? { ...toListed(q), rejectReason: `삭제: ${q.pauseReason ?? '신고'}`, reviewedAt: q.updatedAt.toISOString() }
     : toListed(q);
 
+const toUser = (u: UserRow): AdminUser => ({
+  ...u,
+  suspendedUntil: u.suspendedUntil?.toISOString() ?? null,
+  createdAt: u.createdAt.toISOString(),
+  lastSeenAt: u.lastSeenAt?.toISOString() ?? null,
+});
+
+const toDetail = ({ user, answers, sanctions }: NonNullable<Awaited<ReturnType<typeof userDetail>>>): AdminUserDetail => ({
+  user: toUser(user),
+  answers: answers.map((a) => ({
+    id: a.id,
+    startsAt: a.round.startsAt.toISOString(),
+    text: a.round.question.questionText,
+    status: a.status,
+    clientElapsedMs: a.clientElapsedMs,
+    serverElapsedMs: a.serverElapsedMs,
+    isSuspicious: a.isSuspicious,
+  })),
+  sanctions: sanctions.map((s) => ({
+    id: s.id,
+    type: s.type,
+    reason: s.reason,
+    previousNickname: s.previousNickname,
+    endsAt: s.endsAt?.toISOString() ?? null,
+    scoresVoided: s.scoresVoidFrom !== null,
+    canceledAt: s.canceledAt?.toISOString() ?? null,
+    createdAt: s.createdAt.toISOString(),
+  })),
+});
+
 function hostOf(value: string | undefined): string | null {
   try {
     return new URL(value?.includes('://') ? value : `http://${value}`).hostname;
@@ -119,6 +166,40 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 export function createAdminApi(db: Db): Server {
+  /** 사용자 확인과 제재 (기획안 8.3). 게임 중이면 게임 서버가 다음 문제 전에 적용함 */
+  async function handleUser(req: IncomingMessage, url: URL, method: string, id: string, action: string | undefined): Promise<unknown> {
+    const detail = await userDetail(db, id, url.searchParams.get('suspicious') === '1');
+    if (!detail) throw new AdminError(404, '없는 사용자입니다');
+    if (method === 'GET' && !action) return toDetail(detail);
+    if (method === 'POST' && action === '/sanction') {
+      const body = SanctionRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, REASON_MESSAGE);
+      const { days, reason, voidScores } = body.data;
+      await sanctionUser(db, id, { ...(days ? { days } : {}), reason, voidScores });
+      return { ok: true };
+    }
+    if (method === 'POST' && action === '/nickname') {
+      const body = NicknameChangeRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, REASON_MESSAGE);
+      return { nickname: await replaceNickname(db, id, body.data.reason) };
+    }
+    if (method === 'POST' && action === '/operator') {
+      const body = OperatorRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      await db.user.update({ where: { id }, data: { isOperator: body.data.isOperator } });
+      return { ok: true };
+    }
+    if (method === 'POST' && action === '/cancel') {
+      const body = CancelSanctionRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      if (!(await cancelLastSanction(db, id, new Date(), body.data.sanctionId))) {
+        throw new AdminError(409, '이미 취소했거나 그 뒤에 다른 제재가 있습니다. 새로고침해 주세요');
+      }
+      return { ok: true };
+    }
+    throw new AdminError(404, '없는 주소입니다');
+  }
+
   async function handle(req: IncomingMessage): Promise<unknown> {
     assertLocal(req);
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -154,6 +235,21 @@ export function createAdminApi(db: Db): Server {
       if (!(await deleteNotice(db, noticeId))) throw new AdminError(409, '이미 내린 공지입니다');
       return { ok: true };
     }
+
+    if (route === 'GET /admin/users') {
+      const nickname = url.searchParams.get('nickname')?.trim();
+      const kind = UserKindSchema.safeParse(url.searchParams.get('kind'));
+      const page = Number(url.searchParams.get('page') ?? 1);
+      if (!kind.success || !Number.isSafeInteger(page) || page < 1 || page > 100_000) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      const filter = { kind: kind.data, ...(nickname ? { nickname } : {}) };
+      const [{ users, total }, allUsers] = await Promise.all([
+        listUsers(db, filter, new Date(), { limit: USER_PAGE_SIZE, offset: (page - 1) * USER_PAGE_SIZE }),
+        db.user.count({ where: { nickname: { not: null } } }),
+      ]);
+      return { users: users.map(toUser), total, allUsers };
+    }
+    const userRoute = USER_ROUTE.exec(route);
+    if (userRoute) return handleUser(req, url, userRoute[1]!, userRoute[2]!, userRoute[3]);
 
     const [, method, id, action] = QUESTION_ROUTE.exec(route) ?? [];
     if (id && method === 'PUT' && !action) {

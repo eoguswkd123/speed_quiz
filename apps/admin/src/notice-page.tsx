@@ -4,8 +4,7 @@ import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@speed-quiz/protocol/src/admi
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, messageOf } from './api';
-
-const dateTime = (iso: string) => new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+import { dateTime } from './time';
 
 export function NoticePage() {
   const [notices, setNotices] = useState<NoticeItem[] | null>(null);

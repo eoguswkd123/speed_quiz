@@ -2,9 +2,9 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { createDevUser, finishRound, listNotices, markServed, prepareRound, reportQuestion } from '@speed-quiz/db';
+import { createDevUser, finishRound, listNotices, markServed, prepareRound, reportQuestion, setProfile } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
-import { AdminNoticesSchema, CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
+import { AdminNoticesSchema, AdminUserDetailSchema, AdminUsersSchema, CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createAdminApi } from './admin';
@@ -195,6 +195,57 @@ it('공지: 올리면 앱 알림에 보이고, 내리면 사라짐', async () =>
   expect((await call('DELETE', `/notices/${id}`)).status).toBe(200);
   expect((await call('DELETE', `/notices/${id}`)).status).toBe(409);
   expect((await listNotices(db, user.id)).map((n) => n.title)).toEqual(['점검 안내']);
+});
+
+it('사용자: 의심 목록 → 기록 확인 → 경고·정지·취소, 닉네임 변경, 운영자 지정', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00+09:00') });
+  const { id } = await createDevUser(db, 'fast', null);
+  await setProfile(db, id, '번개손', '19to39');
+  await add([Q]);
+  const [q] = await pending();
+  await call('POST', `/questions/${q!.id}/review`, { rejectReason: null });
+  const round = await db.round.create({ data: { startsAt: new Date(Date.now() - 60_000), questionId: q!.id, choiceOrder: [1, 2, 3, 4] } });
+  const answer = { userId: id, status: 'correct' as const, choiceNo: 1, clientElapsedMs: 400, serverElapsedMs: 3_900, comboMsSum: 400, combo: 1, isSuspicious: true };
+  await finishRound(db, round.id, [answer]);
+
+  const users = async (query: string) => AdminUsersSchema.parse((await call('GET', `/users?${query}`)).json).users;
+  const detail = async (query = '') => AdminUserDetailSchema.parse((await call('GET', `/users/${id}${query}`)).json);
+  const post = (action: string, body: unknown, to = id) => call('POST', `/users/${to}/${action}`, body);
+  expect(await users('kind=suspects')).toMatchObject([{ id, nickname: '번개손', suspicious: 1, sanctionCount: 0 }]);
+  expect(await users('kind=suspended')).toEqual([]);
+  expect(await users('kind=all')).toMatchObject([{ id }]);
+  for (const query of ['kind=nope', 'kind=all&page=0', 'kind=all&page=x']) expect((await call('GET', `/users?${query}`)).status).toBe(400);
+  expect((await call('GET', '/users?kind=suspended')).json).toEqual({ users: [], total: 0, allUsers: 1 });
+  expect((await call('GET', '/users?kind=all')).json).toMatchObject({ total: 1, allUsers: 1 });
+  expect(await users(`kind=suspended&nickname=${encodeURIComponent('개손')}`)).toEqual([]);
+  expect(await users('kind=all&page=2')).toEqual([]);
+  expect(await users(`kind=suspects&nickname=${encodeURIComponent('개손')}`)).toMatchObject([{ id }]);
+  expect((await detail('?suspicious=1')).answers).toMatchObject([{ text: Q.text, clientElapsedMs: 400, serverElapsedMs: 3_900, isSuspicious: true }]);
+
+  for (const body of [{ days: null, reason: ' ', voidScores: true }, { days: 5, reason: '매크로', voidScores: true }, { days: 7, reason: '매크로' }]) {
+    expect((await post('sanction', body)).status).toBe(400);
+  }
+  expect((await detail()).sanctions).toEqual([]);
+  expect((await post('sanction', { days: null, reason: '매크로', voidScores: true })).status).toBe(200);
+  vi.setSystemTime(Date.now() + 1_000);
+  expect((await post('sanction', { days: 7, reason: '또 매크로', voidScores: false })).status).toBe(200);
+  const after = await detail();
+  expect(after.user).toMatchObject({ status: 'suspended', sanctionCount: 2, suspendedUntil: '2026-12-31T03:00:01.000Z' });
+  expect(after.sanctions).toMatchObject([{ type: 'suspension', scoresVoided: false }, { type: 'warning', scoresVoided: true }]);
+  expect(await users('kind=suspended')).toMatchObject([{ id }]);
+
+  const [suspension, warning] = after.sanctions;
+  expect((await post('cancel', { sanctionId: warning!.id })).status).toBe(409); // 가장 최근 제재부터 취소
+  expect((await post('cancel', { sanctionId: suspension!.id })).status).toBe(200);
+  expect((await post('cancel', { sanctionId: suspension!.id })).status).toBe(409);
+  expect((await detail()).user).toMatchObject({ status: 'active', sanctionCount: 1 });
+
+  expect((await post('nickname', { reason: '' })).status).toBe(400);
+  const { nickname } = (await post('nickname', { reason: '부적절한 닉네임' })).json;
+  expect(nickname).toMatch(/^플레이어\d{5}$/);
+  expect((await post('operator', { isOperator: true })).status).toBe(200);
+  expect((await detail()).user).toMatchObject({ nickname, isOperator: true });
+  expect((await post('operator', { isOperator: true }, '00000000-0000-7000-8000-000000000000')).status).toBe(404);
 });
 
 it('다른 사이트나 다른 주소로 온 요청은 거절', async () => {

@@ -81,6 +81,13 @@ td { min-width: 72px; }
 /* 표가 화면보다 넓어 옆으로 밀려도 처리 화면은 보이는 곳에 있게 함 */
 .panel { position: sticky; left: 10px; width: 640px; max-width: calc(100vw - 100px); display: grid; gap: 12px; }
 
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; font-size: 0.9rem; }
+.wide { width: 940px; }
+.answers { max-height: 320px; overflow-y: auto; }
+.check { display: flex; align-items: center; gap: 8px; }
+.confirm { display: grid; gap: 14px; }
+.edit > .check { display: flex; }
+
 .notice { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
 .notice p { white-space: pre-wrap; }
 

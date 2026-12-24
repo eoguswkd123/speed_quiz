@@ -1,7 +1,7 @@
 /** 관리 웹 ↔ 관리 API 형식. 앱에는 필요 없어 index.ts에서 내보내지 않음 → '@speed-quiz/protocol/src/admin'으로 가져올 것 */
 import { z } from 'zod';
 
-import { NoticeItemSchema } from './rest';
+import { NoticeItemSchema, UserStatusSchema } from './rest';
 
 export const AdminQuestionSchema = z.object({
   id: z.string(),
@@ -67,6 +67,86 @@ export const NoticeRequestSchema = z.object({
 });
 export type NoticeRequest = z.infer<typeof NoticeRequestSchema>;
 export const AdminNoticesSchema = z.object({ notices: z.array(NoticeItemSchema) });
+
+/** 사용자 목록 한 줄. 답안 통계는 최근 7일 */
+export const AdminUserSchema = z.object({
+  id: z.string(),
+  nickname: z.string(),
+  status: UserStatusSchema,
+  /** 정지 상태인데 null이면 기한 없는 정지 */
+  suspendedUntil: z.string().nullable(),
+  isOperator: z.boolean(),
+  createdAt: z.string(),
+  lastSeenAt: z.string().nullable(),
+  answers: z.number(),
+  suspicious: z.number(),
+  /** % */
+  correctRate: z.number().nullable(),
+  /** 답안 시간 중간값 */
+  medianMs: z.number().nullable(),
+  /** 취소하지 않은 경고·정지 수 */
+  sanctionCount: z.number(),
+});
+export type AdminUser = z.infer<typeof AdminUserSchema>;
+/** 고를 수 있는 목록: 의심 기록 있음 / 이용 정지 중 / 전체 */
+export const UserKindSchema = z.enum(['suspects', 'suspended', 'all']);
+export type UserKind = z.infer<typeof UserKindSchema>;
+/** 한 페이지에 보여 주는 사용자 수 */
+export const USER_PAGE_SIZE = 200;
+export const AdminUsersSchema = z.object({
+  users: z.array(AdminUserSchema),
+  /** 고른 목록이나 검색에 맞는 사용자 수 */
+  total: z.number(),
+  /** 닉네임이 있는 전체 사용자 수 */
+  allUsers: z.number(),
+});
+export type AdminUsers = z.infer<typeof AdminUsersSchema>;
+
+export const AdminSanctionSchema = z.object({
+  id: z.string(),
+  type: z.enum(['nickname_change', 'warning', 'suspension']),
+  reason: z.string(),
+  previousNickname: z.string().nullable(),
+  endsAt: z.string().nullable(),
+  /** 그날 점수도 취소했는지 */
+  scoresVoided: z.boolean(),
+  canceledAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AdminSanction = z.infer<typeof AdminSanctionSchema>;
+export const AdminUserDetailSchema = z.object({
+  user: AdminUserSchema,
+  answers: z.array(
+    z.object({
+      id: z.string(),
+      startsAt: z.string(),
+      text: z.string(),
+      status: z.enum(['correct', 'wrong', 'invalid', 'away_void']),
+      clientElapsedMs: z.number().nullable(),
+      serverElapsedMs: z.number(),
+      isSuspicious: z.boolean(),
+    }),
+  ),
+  /** 최근 것부터 */
+  sanctions: z.array(AdminSanctionSchema),
+});
+export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
+
+/** 사유는 사용자에게 그대로 보임 */
+export const SANCTION_REASON_MAX = 200;
+const SanctionReasonSchema = z.string().trim().min(1).max(SANCTION_REASON_MAX);
+/** days가 null이면 경고 */
+export const SanctionRequestSchema = z.object({
+  days: z.union([z.literal(7), z.literal(30)]).nullable(),
+  reason: SanctionReasonSchema,
+  voidScores: z.boolean(),
+});
+export type SanctionRequest = z.infer<typeof SanctionRequestSchema>;
+export const NicknameChangeRequestSchema = z.object({ reason: SanctionReasonSchema });
+export const NicknameChangeResultSchema = z.object({ nickname: z.string() });
+export const OperatorRequestSchema = z.object({ isOperator: z.boolean() });
+/** 화면에서 본 제재. 그사이 새 제재가 생겼으면 취소하지 않음 */
+export const CancelSanctionRequestSchema = z.object({ sanctionId: z.string() });
 
 export const ImportRequestSchema = z.object({
   fileName: z.string().min(1).max(200),

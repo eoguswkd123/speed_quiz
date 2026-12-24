@@ -4,7 +4,7 @@ import { afterAll, beforeEach, expect, it } from 'vitest';
 import { addNotice, listNotices } from './notices';
 import { getRanking } from './rankings';
 import { finishRound, loadProgress, prepareRound } from './rounds';
-import { cancelLastSanction, findUserByNickname, playStats, replaceNickname, sanctionUser } from './sanctions';
+import { cancelLastSanction, findUserByNickname, listUsers, playStats, replaceNickname, sanctionUser, userDetail } from './sanctions';
 import { seedQuestions } from './seed';
 import { resetTables, testDb as db } from './test/db';
 import { cancelWithdrawal, createDevUser, createSession, findUserBySessionToken, requestWithdrawal, setProfile } from './users';
@@ -111,4 +111,48 @@ it('최근 기록: 의심 표시가 있는 사용자만 목록에, 한 사람은
   await played(NOW - MIN, 1);
   expect(await playStats(db)).toEqual([{ nickname: 'Cheat', answers: 1, correctRate: 100, suspicious: 1, medianMs: 1_000 }]);
   expect(await playStats(db, b)).toMatchObject([{ nickname: '나나', suspicious: 0 }]);
+});
+
+it('관리 웹 사용자 목록: 의심 기록, 정지 중, 닉네임 일부로 검색', async () => {
+  const names = async (filter: Parameters<typeof listUsers>[1], at = NOW) => (await listUsers(db, filter, new Date(at))).users.map((u) => u.nickname);
+  expect(await names({ kind: 'suspects' })).toEqual([]);
+  await played(NOW - MIN, 1);
+  expect((await listUsers(db, { kind: 'suspects' }, now)).users).toMatchObject([
+    { id: a, nickname: 'Cheat', status: 'active', answers: 1, suspicious: 1, correctRate: 100, medianMs: 1_000, sanctionCount: 0 },
+  ]);
+  // 전체는 최근에 접속한 순. 접속한 적이 없으면 뒤로
+  expect(await names({ kind: 'all' })).toEqual(['Cheat', '나나']);
+  await db.user.update({ where: { id: b }, data: { lastSeenAt: now } });
+  expect(await names({ kind: 'all' })).toEqual(['나나', 'Cheat']);
+  const page = (offset: number) => listUsers(db, { kind: 'all' }, now, { limit: 1, offset });
+  expect(await page(0)).toMatchObject({ total: 2, users: [{ nickname: '나나' }] });
+  expect(await page(1)).toMatchObject({ total: 2, users: [{ nickname: 'Cheat' }] });
+  expect((await page(2)).users).toEqual([]);
+  expect(await names({ kind: 'all', nickname: 'HEA' })).toEqual(['Cheat']);
+  expect(await names({ kind: 'suspects', nickname: 'hea' })).toEqual(['Cheat']);
+  expect(await names({ kind: 'suspects', nickname: '나' })).toEqual([]); // 고른 목록 안에서만 찾음
+  expect(await names({ kind: 'all', nickname: '%' })).toEqual([]);
+  expect((await listUsers(db, { kind: 'all', nickname: '나나' }, new Date(NOW + 30 * DAY))).users).toMatchObject([{ answers: 0, correctRate: null, medianMs: null }]);
+
+  await sanctionUser(db, b, { days: 7, reason: '매크로', voidScores: false }, now);
+  expect(await names({ kind: 'suspended' })).toEqual(['나나']);
+  // 기간이 끝나면 아직 접속하지 않았어도 정상으로 보임
+  expect(await names({ kind: 'suspended' }, NOW + 7 * DAY)).toEqual([]);
+  expect((await listUsers(db, { id: b }, new Date(NOW + 7 * DAY))).users).toMatchObject([{ status: 'active', suspendedUntil: null, sanctionCount: 1 }]);
+});
+
+it('사용자 상세: 최근 답안과 제재 이력. 화면에서 본 제재가 최근 것이 아니면 취소하지 않음', async () => {
+  await played(NOW - 2 * MIN, 1);
+  await played(NOW - MIN, 2);
+  const first = await sanctionUser(db, a, { reason: '1', voidScores: false }, now);
+  await sanctionUser(db, a, { days: 7, reason: '2', voidScores: false }, new Date(NOW + 1));
+  expect(await cancelLastSanction(db, a, new Date(NOW + 2), first.id)).toBeNull();
+  const detail = (await userDetail(db, a, false, new Date(NOW + 2)))!;
+  expect(detail.user).toMatchObject({ status: 'suspended', sanctionCount: 2 });
+  expect(detail.answers.length).toBe(2);
+  expect(detail.answers[0]).toMatchObject({ round: { question: { questionText: '문제' } } });
+  expect(detail.sanctions.map((s) => s.reason)).toEqual(['2', '1']);
+  expect((await userDetail(db, a, true, now))!.answers.length).toBe(2);
+  expect((await userDetail(db, b, true, now))!.answers).toEqual([]);
+  expect(await userDetail(db, '00000000-0000-7000-8000-000000000000')).toBeNull();
 });

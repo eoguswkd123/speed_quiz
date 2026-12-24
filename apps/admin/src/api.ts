@@ -1,9 +1,12 @@
 /** 관리 API 호출 + 응답 형식 검증 */
 import {
   AdminNoticesSchema,
+  AdminUserDetailSchema,
+  AdminUsersSchema,
   CountsSchema,
   ImportResultSchema,
   ListedQuestionsSchema,
+  NicknameChangeResultSchema,
   OkSchema,
   PlanResultSchema,
   QuestionListSchema,
@@ -11,6 +14,8 @@ import {
   type NoticeRequest,
   type QuestionDraft,
   type ResolveRequest,
+  type SanctionRequest,
+  type UserKind,
 } from '@speed-quiz/protocol/src/admin';
 import type { z } from 'zod';
 
@@ -46,6 +51,15 @@ export const api = {
   resolve: async (id: string, request: ResolveRequest) => (await call(ResolveResultSchema, 'POST', `/questions/${id}/resolve`, request)).voided,
   import: (fileName: string, data: unknown, dryRun: boolean) =>
     call(ImportResultSchema, 'POST', '/questions/import', { fileName, data, dryRun }),
+  /** 닉네임을 넘기면 고른 목록 안에서 찾음 */
+  users: (kind: UserKind, nickname: string, page: number) =>
+    call(AdminUsersSchema, 'GET', `/users?${new URLSearchParams({ kind, page: String(page), ...(nickname ? { nickname } : {}) })}`),
+  user: (id: string, suspiciousOnly: boolean) => call(AdminUserDetailSchema, 'GET', `/users/${id}${suspiciousOnly ? '?suspicious=1' : ''}`),
+  sanction: (id: string, request: SanctionRequest) => call(OkSchema, 'POST', `/users/${id}/sanction`, request),
+  replaceNickname: async (id: string, reason: string) =>
+    (await call(NicknameChangeResultSchema, 'POST', `/users/${id}/nickname`, { reason })).nickname,
+  setOperator: (id: string, isOperator: boolean) => call(OkSchema, 'POST', `/users/${id}/operator`, { isOperator }),
+  cancelSanction: (id: string, sanctionId: string) => call(OkSchema, 'POST', `/users/${id}/cancel`, { sanctionId }),
   notices: async () => (await call(AdminNoticesSchema, 'GET', '/notices')).notices,
   addNotice: (notice: NoticeRequest) => call(OkSchema, 'POST', '/notices', notice),
   deleteNotice: (id: string) => call(OkSchema, 'DELETE', `/notices/${id}`),
