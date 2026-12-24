@@ -2,6 +2,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Prisma } from './generated/prisma/client';
+import { setCategoryActive } from './question-import';
+import { finishRound, markServed, prepareRound } from './rounds';
 import { testDb as db, resetTables } from './test/db';
 import { createDevUser } from './users';
 
@@ -156,4 +158,70 @@ it('출제 색인: 한 번도 안 나온 문제가 맨 앞 (NULLS FIRST)', async
   await newQuestion('물의 화학식은?', START);
   const next = await db.question.findMany({ orderBy: { lastServedAt: { sort: 'asc', nulls: 'first' } } });
   expect(next.map((q) => q.lastServedAt)).toEqual([null, START]);
+});
+
+describe('문제 고르기', () => {
+  const at = (i: number) => new Date(START.getTime() + i * 30_000);
+  /** i번째 회차에 문제를 내고 고른 문제 글을 반환 */
+  const serve = async (i: number) => {
+    const round = await prepareRound(db, at(i));
+    await markServed(db, round!.id);
+    return round!.text;
+  };
+
+  it('24시간 안에 나온 문제는 빼고 랜덤으로 고름. 정확히 24시간이 지나면 다시 나옴', async () => {
+    for (let i = 0; i < 19; i++) await newQuestion(`q${i}`);
+    const texts: string[] = [];
+    for (let i = 0; i < 20; i++) texts.push(await serve(i));
+    expect(new Set(texts).size).toBe(20);
+    expect(texts.slice(0, 19)).not.toEqual([...texts.slice(0, 19)].sort()); // 넣은 순서대로가 아님
+    expect(await serve(2_880)).toBe(texts[0]); // 24시간이 지난 문제는 첫 문제 하나뿐
+  });
+
+  it('문제가 모자라면 오래된 절반에서 골라, 방금 나온 문제가 또 나오지 않음', async () => {
+    for (let i = 0; i < 9; i++) await newQuestion(`q${i}`);
+    const last = new Map<string, number>();
+    const second: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const text = await serve(i);
+      if (last.has(text)) expect(i - last.get(text)!).toBeGreaterThan(5);
+      last.set(text, i);
+      second.push(text);
+    }
+    expect(second.slice(10, 20)).not.toEqual(second.slice(20, 30)); // 같은 순서로 돌지 않음
+  });
+
+  it('한 문제뿐이어도 계속 냄. 낼 문제가 없거나 끝난 회차면 null', async () => {
+    expect(await serve(0)).toBe('호주의 수도는?');
+    expect(await serve(1)).toBe('호주의 수도는?');
+    const done = await prepareRound(db, at(2));
+    await finishRound(db, done!.id, []);
+    expect(await prepareRound(db, at(2))).toBeNull();
+    await db.question.update({ where: { id: questionId }, data: { serveStatus: 'paused', pauseReason: '신고 3건' } });
+    expect(await prepareRound(db, at(3))).toBeNull();
+  });
+
+  it('시작 전에 다시 준비하면 그사이 멈춘 문제는 빠지고 회차는 그대로', async () => {
+    const first = await prepareRound(db, at(0));
+    await newQuestion('새 문제');
+    await db.question.update({ where: { id: questionId }, data: { serveStatus: 'paused', pauseReason: '신고 3건' } });
+    expect(await prepareRound(db, at(0))).toMatchObject({ id: first!.id, text: '새 문제' });
+    expect(await db.round.count()).toBe(1);
+  });
+
+  it('카테고리를 끄면 바로 안 나오고 켜면 다시 나옴. 낼 문제가 없어지면 끄지 않음', async () => {
+    try {
+      expect(await setCategoryActive(db, 'geography', false)).toBe('last');
+      expect(await setCategoryActive(db, 'nope', false)).toBe('missing');
+      const life = await newQuestion('생활 문제');
+      await db.question.update({ where: { id: life.id }, data: { categoryCode: 'life' } });
+      expect(await setCategoryActive(db, 'geography', false)).toBe('ok');
+      expect(await setCategoryActive(db, 'life', false)).toBe('last');
+      expect([await serve(0), await serve(1)]).toEqual(['생활 문제', '생활 문제']);
+      expect(await setCategoryActive(db, 'geography', true)).toBe('ok');
+      expect(await serve(2)).toBe('호주의 수도는?');
+    } finally {
+      await db.questionCategory.updateMany({ data: { isActive: true } }); // 이 테이블은 테스트마다 비우지 않음
+    }
+  });
 });

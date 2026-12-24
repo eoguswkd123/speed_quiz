@@ -5,7 +5,6 @@ export * from './rankings';
 export * from './seed';
 export * from './question-import';
 export * from './question-math';
-export { planDay, replanToday } from './plan';
 export * from './maintenance';
 export * from './reports';
 export * from './sanctions';

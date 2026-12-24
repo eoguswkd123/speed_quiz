@@ -8,7 +8,6 @@ import {
   ListedQuestionsSchema,
   NicknameChangeResultSchema,
   OkSchema,
-  PlanResultSchema,
   QuestionListSchema,
   ResolveResultSchema,
   type NoticeRequest,
@@ -42,6 +41,7 @@ async function call<S extends z.ZodType>(schema: S, method: string, path: string
 
 export const api = {
   counts: async () => (await call(CountsSchema, 'GET', '/counts')).categories,
+  setCategory: (code: string, isActive: boolean) => call(OkSchema, 'PUT', `/categories/${code}`, { isActive }),
   pending: async (category: string) =>
     (await call(QuestionListSchema, 'GET', `/questions/pending${category ? `?category=${category}` : ''}`)).questions,
   list: async (kind: 'approved' | 'reported' | 'rejected') => (await call(ListedQuestionsSchema, 'GET', `/questions/${kind}`)).questions,
@@ -63,7 +63,6 @@ export const api = {
   notices: async () => (await call(AdminNoticesSchema, 'GET', '/notices')).notices,
   addNotice: (notice: NoticeRequest) => call(OkSchema, 'POST', '/notices', notice),
   deleteNotice: (id: string) => call(OkSchema, 'DELETE', `/notices/${id}`),
-  plan: async () => (await call(PlanResultSchema, 'POST', '/plan')).rounds,
 };
 
 export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));

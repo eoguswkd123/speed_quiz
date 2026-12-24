@@ -248,11 +248,29 @@ it('사용자: 의심 목록 → 기록 확인 → 경고·정지·취소, 닉�
   expect((await post('operator', { isOperator: true }, '00000000-0000-7000-8000-000000000000')).status).toBe(404);
 });
 
+it('카테고리 켜고 끄기: 개수에 켜짐이 나오고, 낼 문제가 없어지면 거절', async () => {
+  const set = (code: string, body: object) => call('PUT', `/categories/${code}`, body);
+  const active = async (code: string) => CountsSchema.parse((await call('GET', '/counts')).json).categories.find((c) => c.code === code)!.isActive;
+  try {
+    await add([Q, { ...Q, text: '물의 끓는점은?', category: 'science' }]);
+    for (const q of await pending()) await call('POST', `/questions/${q.id}/review`, { rejectReason: null });
+    expect((await set('science', { isActive: false })).status).toBe(200);
+    expect([await active('science'), await active('geography')]).toEqual([false, true]);
+    expect((await set('geography', { isActive: false })).status).toBe(409);
+    expect((await set('science', { isActive: true })).status).toBe(200);
+    expect(await active('science')).toBe(true);
+    expect((await set('science', { isActive: 'no' })).status).toBe(400);
+    expect((await set('nope', { isActive: true })).status).toBe(404);
+  } finally {
+    await db.questionCategory.updateMany({ data: { isActive: true } }); // 이 테이블은 테스트마다 비우지 않음
+  }
+});
+
 it('다른 사이트나 다른 주소로 온 요청은 거절', async () => {
   expect((await call('GET', '/counts', undefined, { host: 'localhost:5174', origin: 'http://localhost:5174' })).status).toBe(200);
   expect((await call('GET', '/counts', undefined, { host: 'evil.example' })).status).toBe(403);
-  expect((await call('POST', '/plan', {}, { origin: 'https://evil.example' })).status).toBe(403);
-  expect((await call('POST', '/plan', {}, { origin: 'null' })).status).toBe(403);
-  expect((await call('POST', '/plan', {}, { 'content-type': 'text/plain' })).status).toBe(415);
+  expect((await call('POST', '/notices', {}, { origin: 'https://evil.example' })).status).toBe(403);
+  expect((await call('POST', '/notices', {}, { origin: 'null' })).status).toBe(403);
+  expect((await call('POST', '/notices', {}, { 'content-type': 'text/plain' })).status).toBe(415);
   expect((await call('GET', '/nope')).status).toBe(404);
 });

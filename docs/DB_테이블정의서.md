@@ -14,7 +14,7 @@
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
 | [question_reports](#question_reports) | 문제신고 | 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5) |
 | [questions](#questions) | 문제 | 문제 1개당 1행. AI 생성 → 1인 검수 → 승인되면 출제 대상 (기획안 8.5) |
-| [rounds](#rounds) | 회차 | 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5) |
+| [rounds](#rounds) | 회차 | 30초마다 1행. 게임 서버가 시작 직전에 문제를 랜덤으로 골라 예정 상태로 넣음 (기획안 8.5) |
 | [sanctions](#sanctions) | 제재 | 1건당 1행. 사유는 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.3) |
 | [sessions](#sessions) | 로그인세션 | 로그인 1회당 1행. 토큰 원문은 저장하지 않고 sha256 해시만 저장 (9.6). 사용자 삭제 시 함께 삭제 |
 | [users](#users) | 사용자 | 앱 이용자 1명당 1행. 탈퇴 신청 7일 후 행 자체를 삭제(파기), 답안은 익명화 (소프트 삭제 금지, 5.2) |
@@ -104,9 +104,9 @@
 |---|---|---|---|---|---|---|---|
 | 1 | `code` | 카테고리코드 | text | N |  | PK | 영문 소문자 코드. AI 등록 JSON의 category 값과 같음. 한 번 정하면 바꾸지 않음 |
 | 2 | `name` | 카테고리명 | text | N |  | UK | 화면·관리 웹 표시 이름 |
-| 3 | `category_group` | 카테고리그룹 | category_group | N |  |  | 상식 / 넌센스 / 계산 (출제 비율 계산용) |
+| 3 | `category_group` | 카테고리그룹 | category_group | N |  |  | 상식 / 넌센스 / 계산 (문제를 만들 때 비율 참고용) |
 | 4 | `is_auto_generated` | 자동생성여부 | boolean | N | false |  | true면 프로그램이 문제를 만들어 검수 없이 승인 (암산만) |
-| 5 | `is_active` | 사용여부 | boolean | N | true |  | false면 이 카테고리 문제는 출제 계획에서 빠짐 (문제·기록은 남음) |
+| 5 | `is_active` | 사용여부 | boolean | N | true |  | false면 이 카테고리 문제는 게임에 나오지 않음 (문제·기록은 남음) |
 | 6 | `sort_order` | 정렬순서 | integer | N | 0 |  | 관리 웹 목록 순서 |
 | 7 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 생성일시 |
 | 8 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
@@ -170,7 +170,7 @@
 | 23 | `correct_count` | 정답수 | integer | N | 0 |  | 정답률 = 정답수 ÷ 응답수 |
 | 24 | `fastest_correct_ms` | 최단정답시간 | integer | Y |  |  | 지금까지 가장 빠른 정답의 답안 시간(ms). 매크로 의심 판단에도 사용 (8.3) |
 | 25 | `correct_ms_sum` | 정답시간합계 | bigint | N | 0 |  | 정답자 답안 시간(ms) 누적. 평균 정답 시간 = 정답시간합계 ÷ 정답수 |
-| 26 | `last_served_at` | 최종출제일시 | timestamptz(3) | Y |  | IDX | 24시간 안 재출제 금지, 오래 안 나온 순 출제에 사용 |
+| 26 | `last_served_at` | 최종출제일시 | timestamptz(3) | Y |  | IDX | 24시간 안에 나온 문제를 빼는 데 사용 |
 | 27 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 등록한 시각 |
 | 28 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
 
@@ -186,7 +186,7 @@
 | 트리거 | `questions_set_updated_at` | CREATE TRIGGER questions_set_updated_at BEFORE UPDATE ON public.questions FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
 ## rounds
-**회차** — 30초마다 1행. 자정에 다음 날 2,880회차를 예정 상태로 미리 넣음 (출제 계획을 겸함, 기획안 8.5)
+**회차** — 30초마다 1행. 게임 서버가 시작 직전에 문제를 랜덤으로 골라 예정 상태로 넣음 (기획안 8.5)
 
 | # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|---|---|
@@ -300,7 +300,7 @@
 | `report_status` | 신고상태 | `pending` | 확인 대기 — 같은 문제에 3건 쌓이면 출제를 멈춤 |
 |  |  | `accepted` | 인정 — 문제를 삭제하거나 정답을 고침 |
 |  |  | `dismissed` | 문제없음 |
-| `round_status` | 회차상태 | `scheduled` | 예정 — 자정 배치가 미리 정해 둔 회차. 서버가 멈춰 있던 회차는 시각이 지나도 예정으로 남음 |
+| `round_status` | 회차상태 | `scheduled` | 예정 — 곧 시작할 회차. 준비만 하고 보여 주지 못했으면 시각이 지나도 예정으로 남음 |
 |  |  | `finished` | 완료 — 채점하고 결과를 저장함. 점수·랭킹에 들어가는 유일한 상태 |
 |  |  | `aborted` | 중단 — 진행 중 서버가 재시작됨 (기획안 9.3) |
 |  |  | `voided` | 무효 — 틀린 문제로 확인되어 점수 취소. 콤보는 영향 없음 (기획안 8.4) |

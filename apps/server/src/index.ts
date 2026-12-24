@@ -19,7 +19,7 @@ const trustProxy = process.env['TRUST_PROXY'] === 'true';
 
 const db = createDb(url);
 const daily = new DailyBatch(db);
-await daily.start(); // 회차를 시작하기 전에 오늘 계획부터
+await daily.start();
 const engine = new RoundEngine(db);
 await engine.start();
 

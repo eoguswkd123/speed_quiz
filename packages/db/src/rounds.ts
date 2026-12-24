@@ -5,6 +5,9 @@
 import type { Db } from './client';
 import { AnswerStatus, RoundStatus, type Prisma } from './generated/prisma/client';
 
+/** 같은 문제를 다시 내기까지의 간격 */
+const REPEAT_MS = 24 * 3600_000;
+
 export interface PreparedRound {
   id: string;
   startsAt: Date;
@@ -19,7 +22,7 @@ export interface PreparedRound {
 }
 
 /** 보기 순서 섞기: 화면 위치별 원래 보기 번호 */
-export function shuffledOrder(): number[] {
+function shuffledOrder(): number[] {
   const order = [1, 2, 3, 4];
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -28,32 +31,41 @@ export function shuffledOrder(): number[] {
   return order;
 }
 
-/** 계획에 없을 때 낼 문제: 가장 오래 안 나온 것 */
-async function pickQuestion(db: Db): Promise<string | null> {
+/**
+ * 다음에 낼 문제를 랜덤으로 고름 (기획안 8.5). 24시간 안에 나온 문제는 뺌.
+ * 문제가 모자라 모두 24시간 안에 나왔으면, 나온 지 오래된 절반 중에서 고름 (방금 나온 문제가 또 나오지 않게).
+ */
+async function pickQuestion(db: Db, startsAt: Date): Promise<string | null> {
+  const dayAgo = new Date(startsAt.getTime() - REPEAT_MS);
   const [pick] = await db.$queryRaw<{ id: string }[]>`
-    SELECT q.id FROM questions q JOIN question_categories c ON c.code = q.category_code
-    WHERE q.review_status = 'approved' AND q.serve_status = 'available' AND c.is_active
-    ORDER BY q.last_served_at NULLS FIRST, random()
+    SELECT id FROM (
+      SELECT q.id, q.last_served_at IS NULL OR q.last_served_at <= ${dayAgo} AS fresh,
+             row_number() OVER (ORDER BY q.last_served_at NULLS FIRST) AS age_rank, count(*) OVER () AS total
+      FROM questions q JOIN question_categories c ON c.code = q.category_code
+      WHERE q.review_status = 'approved' AND q.serve_status = 'available' AND c.is_active
+    ) pool
+    WHERE fresh OR age_rank * 2 <= total + 1
+    ORDER BY fresh DESC, random()
     LIMIT 1`;
   return pick?.id ?? null;
 }
 
 /**
- * startsAt에 시작할 회차를 준비. 출제 계획(plan.ts)에 있으면 그대로 쓰고, 없으면 문제를 골라 만듦.
- * 계획한 뒤 출제가 중지된 문제면 다른 문제로 바꿈. 낼 문제가 없으면 null.
+ * startsAt에 시작할 회차의 문제를 골라 저장. 낼 문제가 없거나 이미 끝난 회차면 null.
+ * 시작 전에 서버가 다시 켜져 회차가 이미 있으면 문제를 새로 고름.
  */
 export async function prepareRound(db: Db, startsAt: Date): Promise<PreparedRound | null> {
-  const include = { question: { include: { category: true } } };
-  let round = await db.round.findUnique({ where: { startsAt }, include });
-  if (round && round.status !== RoundStatus.scheduled) return null;
-  const planned = round?.question;
-  if (!round || planned?.reviewStatus !== 'approved' || planned.serveStatus !== 'available' || !planned.category.isActive) {
-    const questionId = await pickQuestion(db);
-    if (!questionId) return null;
-    round = round
-      ? await db.round.update({ where: { id: round.id }, data: { questionId }, include })
-      : await db.round.create({ data: { startsAt, questionId, choiceOrder: shuffledOrder() }, include });
-  }
+  const existing = await db.round.findUnique({ where: { startsAt }, select: { status: true } });
+  if (existing && existing.status !== RoundStatus.scheduled) return null;
+  const questionId = await pickQuestion(db, startsAt);
+  if (!questionId) return null;
+  const data = { questionId, choiceOrder: shuffledOrder() };
+  const round = await db.round.upsert({
+    where: { startsAt },
+    create: { startsAt, ...data },
+    update: data,
+    include: { question: true },
+  });
 
   const q = round.question;
   const original = [q.choice1, q.choice2, q.choice3, q.choice4];
@@ -116,7 +128,7 @@ export async function markServed(db: Db, roundId: string): Promise<void> {
 
 /**
  * 서버 시작 시 1회: 문제를 보여 줬는데 결과가 없는 회차를 중단 처리 (기획안 9.3 서버 재시작).
- * 서버가 꺼져 있어 보여 주지 못한 회차는 예정으로 남겨 둠 (RoundStatus.scheduled 설명 참고).
+ * 준비만 하고 보여 주지 못한 회차는 예정으로 남겨 둠 (RoundStatus.scheduled 설명 참고).
  */
 export function abortUnfinishedRounds(db: Db, now: Date): Promise<number> {
   return db.$executeRaw`

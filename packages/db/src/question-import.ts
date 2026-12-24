@@ -199,7 +199,7 @@ export async function updatePendingQuestion(db: Db, id: string, raw: unknown): P
   return updated ?? null;
 }
 
-/** 잘못 누른 검수를 되돌려 다시 대기로. 이미 출제된 문제면 바꾸지 않고 false (출제 계획에 있으면 회차 준비 때 다른 문제로 바뀜) */
+/** 잘못 누른 검수를 되돌려 다시 대기로. 이미 출제된 문제면 바꾸지 않고 false */
 export async function undoReview(db: Db, id: string): Promise<boolean> {
   const { count } = await db.question.updateMany({
     where: { id, reviewStatus: { not: 'pending' }, lastServedAt: null },
@@ -217,13 +217,33 @@ export async function reviewQuestion(db: Db, id: string, rejectReason: string | 
   return count === 1;
 }
 
-/** 카테고리별 검수 대기·승인·탈락 개수 */
-export function questionCounts(db: Db): Promise<{ code: string; name: string; pending: number; approved: number; rejected: number }[]> {
+/** 카테고리별 검수 대기·승인·탈락 개수와 사용 여부 */
+export function questionCounts(db: Db): Promise<{ code: string; name: string; isActive: boolean; pending: number; approved: number; rejected: number }[]> {
   return db.$queryRaw`
-    SELECT c.code, c.name,
+    SELECT c.code, c.name, c.is_active AS "isActive",
            (count(q.id) FILTER (WHERE q.review_status = 'pending'))::int AS pending,
            (count(q.id) FILTER (WHERE q.review_status = 'approved' AND q.serve_status = 'available'))::int AS approved,
            (count(q.id) FILTER (WHERE q.review_status = 'rejected'))::int AS rejected
     FROM question_categories c LEFT JOIN questions q ON q.category_code = c.code
     GROUP BY c.code ORDER BY c.sort_order`;
+}
+
+/**
+ * 카테고리를 켜거나 끔. 끄면 그 카테고리 문제는 나오지 않고, 문제와 기록은 그대로 남음.
+ * 껐을 때 낼 문제가 하나도 남지 않으면 바꾸지 않고 'last'.
+ */
+export function setCategoryActive(db: Db, code: string, isActive: boolean): Promise<'ok' | 'missing' | 'last'> {
+  return db.$transaction(async (tx) => {
+    // 두 사람이 동시에 꺼서 모두 꺼지는 일이 없게 카테고리 전체를 잠금
+    const categories = await tx.$queryRaw<{ code: string }[]>`SELECT code FROM question_categories ORDER BY code FOR UPDATE`;
+    if (!categories.some((c) => c.code === code)) return 'missing';
+    if (!isActive) {
+      const left = await tx.question.count({
+        where: { reviewStatus: 'approved', serveStatus: 'available', categoryCode: { not: code }, category: { isActive: true } },
+      });
+      if (left === 0) return 'last';
+    }
+    await tx.questionCategory.update({ where: { code }, data: { isActive } });
+    return 'ok';
+  });
 }

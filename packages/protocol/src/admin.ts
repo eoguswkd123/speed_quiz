@@ -38,6 +38,8 @@ export type QuestionDraft = Omit<AdminQuestion, 'id' | 'rejectReason'>;
 export const CategoryCountSchema = z.object({
   code: z.string(),
   name: z.string(),
+  /** 게임에 나오는지 */
+  isActive: z.boolean(),
   pending: z.number(),
   approved: z.number(),
   rejected: z.number(),
@@ -47,7 +49,7 @@ export type CategoryCount = z.infer<typeof CategoryCountSchema>;
 export const QuestionListSchema = z.object({ questions: z.array(AdminQuestionSchema) });
 export const CountsSchema = z.object({ categories: z.array(CategoryCountSchema) });
 export const OkSchema = z.object({ ok: z.literal(true) });
-export const PlanResultSchema = z.object({ rounds: z.number() });
+export const CategoryRequestSchema = z.object({ isActive: z.boolean() });
 
 /** 사유가 없으면 승인, 있으면 탈락 */
 export const ReviewRequestSchema = z.object({ rejectReason: z.string().trim().min(1).max(200).nullable() });

@@ -18,10 +18,10 @@ import {
   questionsToCheck,
   rejectedQuestions,
   replaceNickname,
-  replanToday,
   resolveQuestion,
   reviewQuestion,
   sanctionUser,
+  setCategoryActive,
   undoReview,
   updatePendingQuestion,
   userDetail,
@@ -32,6 +32,7 @@ import {
 import type { ReportReason } from '@speed-quiz/protocol';
 import {
   CancelSanctionRequestSchema,
+  CategoryRequestSchema,
   ImportRequestSchema,
   NOTICE_BODY_MAX,
   NOTICE_TITLE_MAX,
@@ -56,6 +57,7 @@ import { logError } from './log';
 const MAX_BODY_BYTES = 5_000_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve)?$/;
+const CATEGORY_ROUTE = /^PUT \/admin\/categories\/([a-z_]+)$/;
 const NOTICE_ROUTE = /^DELETE \/admin\/notices\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 const USER_ROUTE = /^(GET|POST) \/admin\/users\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sanction|\/nickname|\/operator|\/cancel)?$/;
 const REASON_MESSAGE = `사유를 적어 주세요 (${SANCTION_REASON_MAX}자까지)`;
@@ -212,7 +214,15 @@ export function createAdminApi(db: Db): Server {
     if (route === 'GET /admin/questions/approved') return { questions: (await approvedQuestions(db)).map(toListed) };
     if (route === 'GET /admin/questions/reported') return { questions: (await questionsToCheck(db)).map(toListed) };
     if (route === 'GET /admin/questions/rejected') return { questions: (await rejectedQuestions(db)).map(toRejected) };
-    if (route === 'POST /admin/plan') return { rounds: await replanToday(db) };
+    const categoryCode = CATEGORY_ROUTE.exec(route)?.[1];
+    if (categoryCode) {
+      const body = CategoryRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      const result = await setCategoryActive(db, categoryCode, body.data.isActive);
+      if (result === 'missing') throw new AdminError(404, '없는 카테고리입니다');
+      if (result === 'last') throw new AdminError(409, '이 카테고리를 끄면 낼 문제가 하나도 남지 않습니다. 다른 카테고리를 먼저 켜 주세요');
+      return { ok: true };
+    }
     if (route === 'POST /admin/questions/import') {
       const body = ImportRequestSchema.safeParse(await readBody(req));
       if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');

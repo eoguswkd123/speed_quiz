@@ -162,7 +162,7 @@ export function ReviewPage({ counts, onChanged }: { counts: CategoryCount[]; onC
           </p>
         )}
         {!queue && !notice && <p className="muted">불러오는 중…</p>}
-        {queue?.length === 0 && <Empty hasDone={approved > 0} run={run} busy={busy} />}
+        {queue?.length === 0 && <Empty hasDone={approved > 0} />}
 
         {question && mode === 'edit' && (
           <EditForm
@@ -256,22 +256,12 @@ function RejectForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (re
   );
 }
 
-function Empty({ hasDone, run, busy }: { hasDone: boolean; run: (job: () => Promise<string | null>) => Promise<void>; busy: boolean }) {
+function Empty({ hasDone }: { hasDone: boolean }) {
   return (
     <div className="card">
       <h2>검수할 문제가 없습니다</h2>
       <p>'문제 등록'에서 파일을 올리면 여기에 나옵니다.</p>
-      {hasDone && (
-        <>
-          <p>방금 승인한 문제는 내일부터 출제됩니다.</p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run(async () => `오늘 남은 ${await api.plan()}회차의 문제를 새로 정했습니다. 1분 뒤부터 적용됩니다`)}>
-            오늘부터 출제하기
-          </button>
-        </>
-      )}
+      {hasDone && <p>방금 승인한 문제는 지금부터 게임에 나올 수 있습니다.</p>}
     </div>
   );
 }

@@ -5,7 +5,6 @@
  *   pnpm questions reports                        신고됐거나 출제가 멈춘 문제 처리
  *   pnpm questions math <개수>                    암산 자동 생성
  *   pnpm questions count                          카테고리별 개수
- *   pnpm questions plan                           오늘 남은 출제 계획을 새로 만듦
  */
 import 'dotenv/config';
 
@@ -20,7 +19,6 @@ import {
   pendingQuestions,
   questionCounts,
   questionsToCheck,
-  replanToday,
   resolveQuestion,
   reviewQuestion,
   type CheckDecision,
@@ -34,10 +32,9 @@ const USAGE = `사용법
   pnpm questions review                         검수 대기 문제를 하나씩 승인·탈락
   pnpm questions reports                        신고됐거나 출제가 멈춘 문제를 하나씩 확인
   pnpm questions math <개수>                    암산 문제 자동 생성 (바로 승인)
-  pnpm questions count                          카테고리별 문제 수
-  pnpm questions plan                           새 문제를 오늘부터 내도록 출제 계획을 다시 만듦`;
+  pnpm questions count                          카테고리별 문제 수`;
 
-const PLAN_HINT = '내일부터 출제됩니다. 오늘부터 내려면: pnpm questions plan';
+const SERVE_HINT = '지금부터 게임에 나올 수 있습니다';
 
 async function runImport(db: Db, args: string[]): Promise<void> {
   const checkOnly = args.includes('--check');
@@ -113,7 +110,7 @@ async function runReview(db: Db): Promise<void> {
     }
   });
   console.log(`\n승인 ${approved}개, 탈락 ${rejected}개, 남은 검수 ${(await pendingQuestions(db)).length}개`);
-  if (approved > 0) console.log(PLAN_HINT);
+  if (approved > 0) console.log(SERVE_HINT);
 }
 
 async function runReports(db: Db): Promise<void> {
@@ -160,7 +157,7 @@ d 삭제만 (점수는 그대로)`);
 async function runMath(db: Db, args: string[]): Promise<void> {
   const count = Number(args[0]);
   if (!Number.isInteger(count) || count < 1 || count > 1_000) throw new Error('개수는 1~1000으로 적어 주세요. 예: pnpm questions math 50');
-  console.log(`암산 문제 ${await addMathQuestions(db, count)}개 추가\n${PLAN_HINT}`);
+  console.log(`암산 문제 ${await addMathQuestions(db, count)}개 추가\n${SERVE_HINT}`);
 }
 
 async function runCount(db: Db): Promise<void> {
@@ -179,7 +176,6 @@ try {
   else if (command === 'reports') await runReports(db);
   else if (command === 'math') await runMath(db, args);
   else if (command === 'count') await runCount(db);
-  else if (command === 'plan') console.log(`오늘 남은 ${await replanToday(db)}회차의 문제를 새로 정했습니다 (1분 뒤부터 적용)`);
   else throw new Error(USAGE);
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
