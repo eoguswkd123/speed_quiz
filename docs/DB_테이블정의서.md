@@ -284,8 +284,8 @@
 |  |  | `wrong` | 오답 |
 |  |  | `invalid` | 검증 실패 — 답안 시간이 너무 짧거나 서버 시간과 맞지 않음 (기획안 9.3) |
 |  |  | `away_void` | 이탈 무효 — 이탈 후 답안 연속 3번째부터. 참여자·순위·정답률 집계에서 제외 (아키텍처 2.4) |
-| `category_group` | 카테고리그룹 | `general` | 상식 — 전체의 80% 이상 (맞춤법·속담·초성 포함) |
-|  |  | `nonsense` | 넌센스 — 전체의 20% 이내 |
+| `category_group` | 카테고리그룹 | `general` | 상식 (맞춤법·속담·초성 포함) |
+|  |  | `nonsense` | 넌센스 |
 |  |  | `calculation` | 계산 — 암산 (프로그램 생성) |
 | `metric_dimension` | 지표구분 | `age_band` | 연령대 — 값은 users.age_band와 같음. 없으면 unknown |
 |  |  | `referrer` | 유입 경로 — 설치 링크의 utm_source. 경로 정보가 없으면 unknown, utm_source가 없으면 other |

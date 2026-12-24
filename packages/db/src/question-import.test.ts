@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { importQuestions, initialsOf, pendingQuestions, questionCounts, reviewQuestion } from './question-import';
-import { addMathQuestions, makeMathQuestion } from './question-math';
+import { CHOICE_MAX, QUESTION_TEXT_MAX, importQuestions, initialsOf, pendingQuestions, questionCounts, reviewQuestion } from './question-import';
+import { MATH_TARGETS, addMathQuestions, makeMathQuestion, mathKindOf, type MathKind } from './question-math';
 import { prepareRound } from './rounds';
 import { resetTables, testDb as db } from './test/db';
 
@@ -128,20 +128,61 @@ describe('일괄 등록', () => {
 });
 
 describe('암산', () => {
-  it('정답이 맞고, 보기가 서로 다른 양수이며, 끝자리가 같은 오답이 있음', () => {
-    for (let i = 0; i < 5_000; i++) {
-      const q = makeMathQuestion();
-      const [, a, op, b] = /^(\d+) ([+×÷-]) (\d+) = \?$/.exec(q.text)!;
-      const [x, y] = [Number(a), Number(b)];
-      const answer = op === '+' ? x + y : op === '-' ? x - y : op === '×' ? x * y : x / y;
-      const nums = q.choices.map(Number);
-      expect(nums[0]).toBe(answer);
-      expect(new Set(nums).size).toBe(4);
-      expect(nums.every((n) => Number.isInteger(n) && n > 0)).toBe(true);
-      expect(nums.slice(1).some((n) => n % 10 === answer % 10)).toBe(true);
-      expect(q.difficulty).toBeGreaterThanOrEqual(1);
-      expect(q.difficulty).toBeLessThanOrEqual(5);
+  const kinds = Object.keys(MATH_TARGETS) as MathKind[];
+  const num = (v: string) => Number(v.replace(/[,원]/g, ''));
+  /** 질문 글만 보고 따로 계산한 답 */
+  function solve(text: string): number {
+    const change = /^([\d,]+)원 내고 ([\d,]+)원 쓰면 거스름돈은\?$/.exec(text);
+    if (change) return num(change[1]!) - num(change[2]!);
+    const percent = /^(\d+)의 (\d+)%는\?$/.exec(text);
+    if (percent) return (Number(percent[1]) * Number(percent[2])) / 100;
+    const [left, right] = text.split(' = ') as [string, string];
+    const calc = (expression: string) => {
+      const t = expression.split(' ');
+      let value = Number(t[0]);
+      for (let i = 1; i < t.length; i += 2) {
+        const n = Number(t[i + 1]);
+        value = t[i] === '+' ? value + n : t[i] === '-' ? value - n : t[i] === '×' ? value * n : value / n;
+      }
+      return value;
+    };
+    if (right === '?') return calc(left);
+    const fits = Array.from({ length: 1_000 }, (_, n) => n + 1).filter((n) => calc(left.replace('□', String(n))) === Number(right));
+    expect(fits).toHaveLength(1);
+    return fits[0]!;
+  }
+
+  it('종류마다 정답이 맞고, 보기가 서로 다른 양수이며, 끝자리가 같은 오답이 있음', () => {
+    for (const kind of kinds) {
+      for (let i = 0; i < 1_500; i++) {
+        const q = makeMathQuestion(kind);
+        const unit = kind === 'change' ? 100 : 1;
+        const nums = q.choices.map((v) => num(v) / unit);
+        expect(mathKindOf(q.text)).toBe(kind);
+        if (nums[0]! * unit !== solve(q.text)) throw new Error(`답이 틀림: ${q.text} ${q.choices[0]}`);
+        if (new Set(nums).size !== 4 || !nums.every((n) => Number.isInteger(n) && n > 0)) throw new Error(`보기: ${q.text} ${q.choices}`);
+        if (!nums.slice(1).some((n) => n % 10 === nums[0]! % 10)) throw new Error(`끝자리: ${q.text} ${q.choices}`);
+        if ([...q.text].length > QUESTION_TEXT_MAX || q.choices.some((v) => [...v].length > CHOICE_MAX)) throw new Error(`글자 수: ${q.text}`);
+        if (q.difficulty < 1 || q.difficulty > 5) throw new Error(`난이도: ${q.text}`);
+        if (!q.explanation.includes(q.choices[0])) throw new Error(`풀이: ${q.explanation}`);
+      }
     }
+  });
+
+  it('곱하기 33개가 있을 때 658개를 넣으면 종류별 목표와 정확히 같음. 뺀 문제는 세지 않고 다시 만들지도 않음', async () => {
+    const texts = Array.from({ length: 40 }, (_, i) => `${11 + i} × 3 = ?`);
+    await db.question.createMany({
+      data: texts.map((questionText, i) => ({
+        categoryCode: 'math', difficulty: 2, aiDifficulty: 2, questionText, choice1: '1', choice2: '2', choice3: '3', choice4: '4', answerNo: 1,
+        reviewStatus: 'approved' as const, reviewedAt: new Date(), serveStatus: i < 7 ? ('deleted' as const) : ('available' as const),
+      })),
+    });
+    expect(await addMathQuestions(db, 658)).toBe(658);
+    const all = await db.question.findMany({ select: { questionText: true, serveStatus: true } });
+    expect(new Set(all.map((q) => q.questionText)).size).toBe(698);
+    const count: Record<string, number> = {};
+    for (const q of all) if (q.serveStatus === 'available') count[mathKindOf(q.questionText)] = (count[mathKindOf(q.questionText)] ?? 0) + 1;
+    expect(count).toEqual(MATH_TARGETS);
   });
 
   it('여러 번 넣어도 같은 식이 겹치지 않고, 바로 승인됨', async () => {

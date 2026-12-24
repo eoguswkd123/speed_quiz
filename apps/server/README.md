@@ -17,7 +17,7 @@ pnpm questions import 문제.json --check   # 검사만
 pnpm questions import 문제.json           # 검수 대기로 등록 (승인 전에는 출제되지 않음)
 pnpm questions review                     # 하나씩 보고 승인·탈락
 pnpm questions reports                    # 신고됐거나 출제가 멈춘 문제 처리
-pnpm questions math 50                    # 암산 자동 생성 (바로 승인)
+pnpm questions math 50                    # 암산 자동 생성 (바로 승인). 계산식·거스름돈·빈칸 중 모자란 종류부터
 pnpm questions count                      # 카테고리별 개수
 ```
 
