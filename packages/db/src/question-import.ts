@@ -89,16 +89,23 @@ function identities(text: string, choices: string[], answerNo: number): string[]
   return [`답|${t}|${key(choices[answerNo - 1]!)}`, `보기|${t}|${choices.map(key).sort().join('|')}`];
 }
 
+/** 말만 바꾼 문제를 막으려고 정답이 같은 문제도 거름. 카테고리가 달라도 거르고, 정답이 숫자인 암산과는 비교하지 않음 */
+const answerIdentity = (choices: string[], answerNo: number): string => `정답|${key(choices[answerNo - 1]!)}`;
+
+const STATUS_LABEL = { pending: '검수 대기', approved: '승인', rejected: '탈락' };
+
 /** 이미 있는 문제들의 식별값 → 걸러지는 이유 */
 async function existingIdentities(db: Db, exceptId?: string): Promise<Map<string, string>> {
   const existing = await db.question.findMany({
     ...(exceptId ? { where: { id: { not: exceptId } } } : {}),
-    select: { questionText: true, choice1: true, choice2: true, choice3: true, choice4: true, answerNo: true, reviewStatus: true },
+    select: { categoryCode: true, questionText: true, choice1: true, choice2: true, choice3: true, choice4: true, answerNo: true, reviewStatus: true },
   });
   const seen = new Map<string, string>();
   for (const q of existing) {
     const why = q.reviewStatus === 'rejected' ? '검수에서 탈락했던 문제' : '이미 등록된 문제';
-    for (const id of identities(q.questionText, [q.choice1, q.choice2, q.choice3, q.choice4], q.answerNo)) seen.set(id, why);
+    const choices = [q.choice1, q.choice2, q.choice3, q.choice4];
+    for (const id of identities(q.questionText, choices, q.answerNo)) seen.set(id, why);
+    if (q.categoryCode !== 'math') seen.set(answerIdentity(choices, q.answerNo), `정답이 같은 문제가 있음: ${q.questionText} (${STATUS_LABEL[q.reviewStatus]})`);
   }
   return seen;
 }
@@ -125,9 +132,13 @@ export async function importQuestions(db: Db, data: unknown, batch: string, dryR
     const { question, reasons } = check(raw, byCode);
     if (reasons.length === 0) {
       const ids = identities(question.text, question.choices, question.answerNo);
-      const why = ids.map((id) => seen.get(id)).find(Boolean);
+      const answer = answerIdentity(question.choices, question.answerNo);
+      const why = [...ids, answer].map((id) => seen.get(id)).find(Boolean);
       if (why) reasons.push(why);
-      else for (const id of ids) seen.set(id, `파일 안에서 ${i + 1}번째 문제와 같음`);
+      else {
+        for (const id of ids) seen.set(id, `파일 안에서 ${i + 1}번째 문제와 같음`);
+        seen.set(answer, `파일 안에서 ${i + 1}번째 문제와 정답이 같음`);
+      }
     }
     if (reasons.length > 0) problems.push({ no: i + 1, text: question.text, reasons });
     else valid.push(question);
@@ -177,7 +188,7 @@ export async function updatePendingQuestion(db: Db, id: string, raw: unknown): P
   const [byCode, seen] = await Promise.all([categoryMap(db), existingIdentities(db, id)]);
   const { question: q, reasons } = check(raw, byCode);
   if (reasons.length === 0) {
-    const why = identities(q.text, q.choices, q.answerNo).map((x) => seen.get(x)).find(Boolean);
+    const why = [...identities(q.text, q.choices, q.answerNo), answerIdentity(q.choices, q.answerNo)].map((x) => seen.get(x)).find(Boolean);
     if (why) reasons.push(why);
   }
   if (reasons.length > 0) throw new QuestionInvalidError(reasons.join(' / '));

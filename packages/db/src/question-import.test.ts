@@ -86,6 +86,28 @@ describe('일괄 등록', () => {
     expect(await reasonsOf(base)).toEqual(['검수에서 탈락했던 문제']);
   });
 
+  it('정답이 같으면 말을 바꾸거나 카테고리가 달라도 거름. 탈락한 문제와도 비교하고, 암산과는 비교하지 않음', async () => {
+    await importQuestions(db, [base], 'a');
+    await reviewQuestion(db, (await pendingQuestions(db))[0]!.id, '애매함');
+    const seoul = { ...base, text: '한국의 수도는?', choices: ['서울', '부산', '대구', '인천'] };
+    expect(
+      await reasonsOf(
+        { ...base, text: '호주 수도는 어디일까?', choices: ['다윈', '캔 버라', '호바트', '퍼스'], answerNo: 2 },
+        { ...base, category: 'life', text: '호주 의회가 있는 도시는?' },
+        seoul,
+        { ...seoul, text: '경복궁이 있는 도시는?' },
+      ),
+    ).toEqual([
+      '정답이 같은 문제가 있음: 호주의 수도는? (탈락)',
+      '정답이 같은 문제가 있음: 호주의 수도는? (탈락)',
+      '파일 안에서 3번째 문제와 정답이 같음',
+    ]);
+
+    await addMathQuestions(db, 1);
+    const math = await db.question.findFirstOrThrow({ where: { categoryCode: 'math' } });
+    expect(await reasonsOf({ ...base, text: '이 숫자는?', choices: [math.choice1, '가', '나', '다'] })).toEqual([]);
+  });
+
   it('초성: 맞는 보기가 정답 하나뿐이어야 함', async () => {
     expect(initialsOf('꿀 벌')).toBe('ㄲㅂ');
     const c = { ...base, category: 'chosung' };

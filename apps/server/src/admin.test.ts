@@ -37,6 +37,8 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
   });
 }
 const Q = { category: 'geography', difficulty: 2, text: '호주의 수도는?', choices: ['캔버라', '시드니', '멜버른', '퍼스'], answerNo: 1, explanation: null, aiReason: '호주 정부' };
+/** 정답이 다른 문제 (정답이 같으면 등록되지 않음) */
+const OTHER = { ...Q, text: '일본의 수도는?', choices: ['도쿄', '오사카', '교토', '나고야'] };
 const add = (data: unknown, dryRun = false) => call('POST', '/questions/import', { fileName: 'a.json', data, dryRun });
 const list = async (kind: string) => ListedQuestionsSchema.parse((await call('GET', `/questions/${kind}`)).json).questions;
 const pending = async (query = '') => QuestionListSchema.parse((await call('GET', `/questions/pending${query}`)).json).questions;
@@ -54,18 +56,19 @@ it('파일 검사 → 등록 → 카테고리별 목록', async () => {
 });
 
 it('고치기: 등록할 때와 같은 규칙으로 검사. AI가 매긴 난이도는 그대로 둠', async () => {
-  await add([Q, { ...Q, text: '다른 문제' }]);
+  await add([Q, OTHER]);
   const [q, other] = await pending();
   const edit = (over: object, id = q!.id) => call('PUT', `/questions/${id}`, { ...Q, ...over });
   expect((await edit({ text: '호주 수도는 어디일까?', difficulty: 3 })).json.questions[0]).toMatchObject({ text: '호주 수도는 어디일까?', difficulty: 3 });
   expect(await db.question.findUnique({ where: { id: q!.id } })).toMatchObject({ aiDifficulty: 2, reviewStatus: 'pending' });
   expect(await edit({ choices: ['캔버라', '캔버라', '멜버른', '퍼스'] })).toMatchObject({ status: 400, json: { message: '같은 보기가 있음' } });
-  expect(await edit({ text: '다른 문제' })).toMatchObject({ status: 400, json: { message: '이미 등록된 문제' } });
-  expect((await edit({ text: '다른 문제', difficulty: 1 }, other!.id)).status).toBe(200); // 자기 자신과는 겹친 것으로 보지 않음
+  expect(await edit(OTHER)).toMatchObject({ status: 400, json: { message: '이미 등록된 문제' } });
+  expect(await edit({ ...OTHER, text: '일본 수도는 어디?' })).toMatchObject({ status: 400, json: { message: '정답이 같은 문제가 있음: 일본의 수도는? (검수 대기)' } });
+  expect((await edit({ ...OTHER, difficulty: 1 }, other!.id)).status).toBe(200); // 자기 자신과는 겹친 것으로 보지 않음
 });
 
 it('승인·탈락 → 두 번 검수하지 않음 → 되돌리기. 이미 출제된 문제는 되돌릴 수 없음', async () => {
-  await add([Q, { ...Q, text: '다른 문제' }]);
+  await add([Q, OTHER]);
   const [a, b] = await pending();
   const review = (id: string, rejectReason: string | null) => call('POST', `/questions/${id}/review`, { rejectReason });
   expect((await review(a!.id, null)).status).toBe(200);
@@ -73,7 +76,7 @@ it('승인·탈락 → 두 번 검수하지 않음 → 되돌리기. 이미 출�
   expect((await call('PUT', `/questions/${a!.id}`, Q)).status).toBe(409);
   expect((await review(b!.id, '  ')).status).toBe(400);
   expect((await review(b!.id, '정답이 둘')).status).toBe(200);
-  expect((await call('GET', '/questions/rejected')).json.questions).toMatchObject([{ text: '다른 문제', rejectReason: '정답이 둘' }]);
+  expect((await call('GET', '/questions/rejected')).json.questions).toMatchObject([{ text: OTHER.text, rejectReason: '정답이 둘' }]);
 
   expect((await call('POST', `/questions/${b!.id}/undo`, {})).status).toBe(200);
   expect(await pending()).toMatchObject([{ id: b!.id, rejectReason: null }]);
@@ -84,7 +87,7 @@ it('승인·탈락 → 두 번 검수하지 않음 → 되돌리기. 이미 출�
 });
 
 it('승인 목록에는 출제 중인 문제만, 신고 목록에는 신고됐거나 멈춘 문제만', async () => {
-  await add([Q, { ...Q, text: '다른 문제' }]);
+  await add([Q, OTHER]);
   const [a, b] = await pending();
   for (const q of [a!, b!]) await call('POST', `/questions/${q.id}/review`, { rejectReason: null });
   expect((await list('approved')).length).toBe(2);
@@ -108,7 +111,7 @@ it('신고 처리: 문제없음은 승인 목록, 검수로 보내기는 검수 
   const user = (await createDevUser(db, 'r', null)).id;
   /** 문제 하나를 승인해 minutesAgo분 전에 냈고 신고됨 */
   const reported = async (text: string, minutesAgo: number, finish = true) => {
-    await add([{ ...Q, text }]);
+    await add([{ ...Q, text, choices: [`정답${text}`, '시드니', '멜버른', '퍼스'] }]);
     const [q] = await pending();
     await call('POST', `/questions/${q!.id}/review`, { rejectReason: null });
     const round = await db.round.create({
@@ -252,7 +255,7 @@ it('카테고리 켜고 끄기: 개수에 켜짐이 나오고, 낼 문제가 없
   const set = (code: string, body: object) => call('PUT', `/categories/${code}`, body);
   const active = async (code: string) => CountsSchema.parse((await call('GET', '/counts')).json).categories.find((c) => c.code === code)!.isActive;
   try {
-    await add([Q, { ...Q, text: '물의 끓는점은?', category: 'science' }]);
+    await add([Q, { ...Q, text: '물의 끓는점은?', category: 'science', choices: ['100도', '90도', '80도', '70도'] }]);
     for (const q of await pending()) await call('POST', `/questions/${q.id}/review`, { rejectReason: null });
     expect((await set('science', { isActive: false })).status).toBe(200);
     expect([await active('science'), await active('geography')]).toEqual([false, true]);
