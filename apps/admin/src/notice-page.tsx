@@ -4,6 +4,7 @@ import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@speed-quiz/protocol/src/admi
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, messageOf } from './api';
+import { PAGE_SIZE, Pager } from './pager';
 import { dateTime } from './time';
 
 export function NoticePage() {
@@ -12,6 +13,7 @@ export function NoticePage() {
   const [body, setBody] = useState('');
   /** 확인 중인 일: 'add'는 올리기, 그 밖에는 내릴 공지의 id */
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +46,10 @@ export function NoticePage() {
     await load();
     setBusy(false);
   }
+
+  const pages = Math.max(1, Math.ceil((notices?.length ?? 0) / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const first = (current - 1) * PAGE_SIZE;
 
   const add = () =>
     run(async () => {
@@ -115,9 +121,11 @@ export function NoticePage() {
         <h2>올린 공지{notices && ` ${notices.length}개`}</h2>
         {!notices && !error && <p className="muted">불러오는 중…</p>}
         {notices?.length === 0 && <p className="muted">올린 공지가 없습니다.</p>}
-        {notices?.map((n) => (
+        {notices?.slice(first, first + PAGE_SIZE).map((n, i) => (
           <article key={n.id} className="notice">
-            <h3>{n.title}</h3>
+            <h3>
+              <span className="muted">{(first + i + 1).toLocaleString()}.</span> {n.title}
+            </h3>
             <p>{n.body}</p>
             <div className="bar">
               <span className="muted done">{dateTime(n.createdAt)}</span>
@@ -143,6 +151,7 @@ export function NoticePage() {
             </div>
           </article>
         ))}
+        <Pager page={current} pages={pages} onTurn={setPage} />
       </section>
     </>
   );

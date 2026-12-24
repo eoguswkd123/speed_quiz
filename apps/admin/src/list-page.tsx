@@ -3,13 +3,10 @@ import type { CategoryCount, ListedQuestion } from '@speed-quiz/protocol/src/adm
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 
 import { api, messageOf } from './api';
-import { Pager } from './pager';
+import { PAGE_SIZE, Pager } from './pager';
 import { ResolvePanel } from './resolve-panel';
 
 export type ListKind = 'approved' | 'reported' | 'rejected';
-
-/** 한 페이지에 보이는 줄 수 */
-const PAGE_SIZE = 100;
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ko-KR') : '-');
 const correctRate = (q: ListedQuestion) =>

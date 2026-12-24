@@ -3,11 +3,13 @@ import type { ImportResult } from '@speed-quiz/protocol/src/admin';
 import { useState } from 'react';
 
 import { api, messageOf } from './api';
+import { PAGE_SIZE, Pager } from './pager';
 
 export function ImportPage({ onImported }: { onImported: () => void }) {
   const [file, setFile] = useState<{ name: string; data: unknown } | null>(null);
   const [checked, setChecked] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
 
   async function run(job: () => Promise<void>) {
@@ -25,6 +27,7 @@ export function ImportPage({ onImported }: { onImported: () => void }) {
     run(async () => {
       setFile(null);
       setChecked(null);
+      setPage(1);
       let data: unknown;
       try {
         data = JSON.parse((await picked.text()).replace(/^\uFEFF/, ''));
@@ -76,13 +79,13 @@ export function ImportPage({ onImported }: { onImported: () => void }) {
             <table>
               <thead>
                 <tr>
-                  <th>번호</th>
+                  <th>파일에서 번호</th>
                   <th>질문</th>
                   <th>걸러진 이유</th>
                 </tr>
               </thead>
               <tbody>
-                {checked.problems.map((p) => (
+                {checked.problems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => (
                   <tr key={p.no}>
                     <td>{p.no}</td>
                     <td>{p.text || '(없음)'}</td>
@@ -92,6 +95,7 @@ export function ImportPage({ onImported }: { onImported: () => void }) {
               </tbody>
             </table>
           )}
+          <Pager page={page} pages={Math.ceil(checked.problems.length / PAGE_SIZE)} onTurn={setPage} />
         </>
       )}
     </section>

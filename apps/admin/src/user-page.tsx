@@ -144,6 +144,7 @@ export function UserPage() {
           <table>
             <thead>
               <tr>
+                <th>번호</th>
                 <th>닉네임</th>
                 <th>상태</th>
                 <th>의심</th>
@@ -155,9 +156,10 @@ export function UserPage() {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {users.map((u, i) => (
                 <Fragment key={u.id}>
                   <tr>
+                    <td className="no">{((data!.page - 1) * USER_PAGE_SIZE + i + 1).toLocaleString()}</td>
                     <td>
                       {u.nickname}
                       {u.isOperator && <span className="muted"> (운영자)</span>}
@@ -176,7 +178,7 @@ export function UserPage() {
                   </tr>
                   {openId === u.id && (
                     <tr>
-                      <td colSpan={8}>
+                      <td colSpan={9}>
                         <UserPanel
                           id={u.id}
                           onChanged={(text) => {

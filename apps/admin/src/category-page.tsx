@@ -61,14 +61,16 @@ export function CategoryPage({ counts, available, onChanged }: Props) {
           <table>
             <thead>
               <tr>
+                <th>번호</th>
                 <th>카테고리</th>
                 <th>출제 가능 문제</th>
                 <th>게임에 나오기</th>
               </tr>
             </thead>
             <tbody>
-              {counts.map((c) => (
+              {counts.map((c, i) => (
                 <tr key={c.code}>
+                  <td className="no">{i + 1}</td>
                   <td>{c.name}</td>
                   <td>{c.approved.toLocaleString()}개</td>
                   <td>

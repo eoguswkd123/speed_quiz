@@ -94,7 +94,7 @@ export type AdminUser = z.infer<typeof AdminUserSchema>;
 export const UserKindSchema = z.enum(['suspects', 'suspended', 'all']);
 export type UserKind = z.infer<typeof UserKindSchema>;
 /** 한 페이지에 보여 주는 사용자 수 */
-export const USER_PAGE_SIZE = 200;
+export const USER_PAGE_SIZE = 100;
 export const AdminUsersSchema = z.object({
   users: z.array(AdminUserSchema),
   /** 고른 목록이나 검색에 맞는 사용자 수 */

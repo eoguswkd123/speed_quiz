@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { api, messageOf } from './api';
 import { EditForm } from './edit-form';
+import { PendingList } from './pending-list';
 
 const REASONS = [
   '정답이 둘 이상',
@@ -142,10 +143,10 @@ export function ReviewPage({ counts, onChanged }: { counts: CategoryCount[]; onC
                 setCategory(e.target.value);
                 e.target.blur(); // 고른 뒤 바로 단축키를 쓸 수 있게
               }}>
-              <option value="">전체</option>
+              <option value="">전체 ({counts.reduce((n, c) => n + c.pending, 0).toLocaleString()})</option>
               {counts.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.name} ({c.pending})
+                  {c.name} ({c.pending.toLocaleString()})
                 </option>
               ))}
             </select>
@@ -220,6 +221,19 @@ export function ReviewPage({ counts, onChanged }: { counts: CategoryCount[]; onC
               <RejectForm key={question.id} busy={busy} onSubmit={(r) => void review(r)} onCancel={() => setMode('view')} />
             )}
           </article>
+        )}
+        {queue && queue.length > 1 && mode !== 'edit' && (
+          <PendingList
+            key={category}
+            queue={queue}
+            nameOf={nameOf}
+            onPick={(picked) => {
+              setQueue((q) => [picked, ...q!.filter((x) => x.id !== picked.id)]);
+              setMode('view');
+              setNotice(null);
+              window.scrollTo(0, 0);
+            }}
+          />
         )}
       </section>
     </div>

@@ -1,5 +1,7 @@
 /** 목록 아래 페이지 버튼: 이전, 숫자, 다음. 페이지가 많으면 지금 페이지 주변 5개와 처음·마지막만 보임 */
 const AROUND = 5;
+/** 모든 목록에서 한 페이지에 보이는 줄 수 */
+export const PAGE_SIZE = 100;
 
 export function Pager({ page, pages, onTurn }: { page: number; pages: number; onTurn: (page: number) => void }) {
   if (pages <= 1) return null;
