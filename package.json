@@ -15,6 +15,7 @@
     "stats": "pnpm --filter @speed-quiz/server stats",
     "admin": "pnpm --parallel --filter @speed-quiz/server --filter @speed-quiz/admin admin",
     "mock": "pnpm --filter @speed-quiz/mock-server dev",
-    "mobile": "pnpm --filter mobile start"
+    "mobile": "pnpm --filter mobile start",
+    "site": "pnpm --filter @speed-quiz/site dev"
   }
 }

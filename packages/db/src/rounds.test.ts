@@ -124,6 +124,17 @@ describe('답안', () => {
     expect(left[0]!.clientElapsedMs).toBe(1234);
   });
 
+  it('회차 도중 파기된 사용자의 답은 익명으로 저장하고, 다른 사람의 답은 그대로', async () => {
+    const r = await newRound();
+    const b = await createDevUser(db, 'b', null);
+    const answer = { status: 'correct', choiceNo: 1, clientElapsedMs: 1234, serverElapsedMs: 1300, combo: 1, comboMsSum: 1234 } as const;
+    await db.user.delete({ where: { id: b.id } });
+    expect(await finishRound(db, r.id, [{ ...answer, userId }, { ...answer, userId: b.id }])).toBe(true);
+    const saved = await db.answer.findMany({ select: { userId: true } });
+    expect(new Set(saved.map((a) => a.userId))).toEqual(new Set([userId, null]));
+    expect(await db.round.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: 'finished', participantCount: 2 });
+  });
+
   it('이탈 무효는 고른 보기·앱 측정 시간을 저장하지 않음, 그 외에는 필수', async () => {
     const r = await newRound();
     const away = { status: 'away_void', hasLeftApp: true, combo: 0, comboMsSum: 0 } as const;

@@ -1,6 +1,6 @@
 /**
  * 개발용 가짜 게임 서버. 실제 서버가 생기기 전에 앱의 화면·타이머·재연결을 검증하는 용도.
- * - REST: /auth/dev, /me, /me/profile, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports, /notices
+ * - REST: /auth/dev, /me, /me/profile, /me/under14, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports, /notices
  * - WebSocket: /ws (packages/protocol 메시지)
  * 실행: pnpm mock  (PORT 기본 8787)
  */
@@ -22,7 +22,7 @@ import {
 } from '@speed-quiz/protocol';
 
 import { RoundEngine, log } from './round';
-import { createUser, findByToken, isNicknameTaken, rankingFor, toMe, type User } from './store';
+import { createUser, deleteUser, findByToken, isNicknameTaken, rankingFor, toMe, type User } from './store';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const engine = new RoundEngine();
@@ -79,6 +79,12 @@ const server = createServer(async (req, res) => {
       user.nickname = body.data.nickname;
       user.ageBand = body.data.ageBand;
       return json(res, 200, toMe(user));
+    }
+
+    if (route === 'POST /me/under14') {
+      if (user.nickname !== null) return json(res, 403, { error: 'forbidden', message: '이미 이용 중인 계정이에요' });
+      deleteUser(user);
+      return json(res, 200, { ok: true });
     }
 
     // 금칙어 필터는 실제 서버(apps/server)에만 있음

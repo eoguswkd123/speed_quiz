@@ -92,6 +92,15 @@ it('잘못된 요청은 알맞은 오류로 거절', async () => {
   expect((await call('POST', '/auth/play-games', {})).status).toBe(501);
 });
 
+it('처음 설정에서 만 14세 미만이라고 답하면 로그인하면서 만든 계정을 바로 지움. 이용 중인 계정은 거절', async () => {
+  const [a, b] = [await login('폰A'), await login('폰B')];
+  await profile(b.token, '퀴즈왕');
+  expect(await call('POST', '/me/under14', undefined, a.token)).toEqual({ status: 200, json: { ok: true } });
+  expect((await call('GET', '/me', undefined, a.token)).status).toBe(401);
+  expect((await call('POST', '/me/under14', undefined, b.token)).status).toBe(403);
+  expect(await db.user.findMany()).toMatchObject([{ id: b.me.id }]);
+});
+
 it('닉네임: 금칙어는 처음 설정과 변경에서 모두 거절, 변경하면 바로 반영', async () => {
   const [a, b] = [await login('폰A'), await login('폰B')];
   const change = (nickname: string, token = a.token) => call('PUT', '/me/nickname', { nickname }, token);

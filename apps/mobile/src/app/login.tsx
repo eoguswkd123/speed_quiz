@@ -12,6 +12,7 @@ import { useSession } from '@/stores/session';
 
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
+  const under14 = useSession((s) => s.under14);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,8 +36,16 @@ export default function LoginScreen() {
   useEffect(() => {
     // 마운트 시 1회 외부(Play 게임즈) 로그인 시작 — 진행 표시(busy)를 켜는 것은 의도된 동작
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (isPlayGamesAvailable) void run(signInWithPlayGames);
-  }, [run]);
+    if (isPlayGamesAvailable && !under14) void run(signInWithPlayGames);
+  }, [run, under14]);
+
+  if (under14) {
+    return (
+      <Screen center>
+        <ThemedText style={styles.center}>만 14세 미만은 이용할 수 없어요.{'\n'}로그인하면서 저장한 정보는 모두 지웠어요.</ThemedText>
+      </Screen>
+    );
+  }
 
   return (
     <Screen center>

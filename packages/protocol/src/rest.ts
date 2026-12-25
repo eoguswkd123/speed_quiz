@@ -93,7 +93,6 @@ export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
 /** POST /reports — 결과 화면의 문제 신고. 같은 문제를 다시 신고해도 1건 */
 export const ReportRequestSchema = z.object({ roundId: z.string().max(64), reason: ReportReasonSchema });
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
-export const ReportResponseSchema = z.object({ ok: z.literal(true) });
 
 /** GET /notices — 공지와 본인의 제재 알림, 최근 것부터 (기획안 9.1) */
 export const NoticeItemSchema = z.object({
@@ -106,6 +105,9 @@ export const NoticeItemSchema = z.object({
 });
 export type NoticeItem = z.infer<typeof NoticeItemSchema>;
 export const NoticesResponseSchema = z.object({ items: z.array(NoticeItemSchema) });
+
+/** 돌려줄 내용이 없는 요청(POST /reports, POST /me/under14)의 응답 */
+export const OkResponseSchema = z.object({ ok: z.literal(true) });
 
 export const ApiErrorSchema = z.object({
   error: z.enum(['unauthorized', 'bad_request', 'under14', 'nickname_taken', 'nickname_blocked', 'not_found', 'forbidden', 'rate_limited']),

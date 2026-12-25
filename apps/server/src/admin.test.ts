@@ -270,6 +270,22 @@ it('사용자: 의심 목록 → 기록 확인 → 경고·정지·취소, 닉�
   expect((await post('operator', { isOperator: true }, '00000000-0000-7000-8000-000000000000')).status).toBe(404);
 });
 
+it('사용자: 이메일로 요청받은 탈퇴 처리, 만 14세 미만 삭제는 닉네임이 같아야 함', async () => {
+  const { id } = await createDevUser(db, 'a', null);
+  await setProfile(db, id, '번개손', '19to39');
+  const post = async (action: string, body?: unknown) => (await call('POST', `/users/${id}/${action}`, body)).status;
+  const detail = () => call('GET', `/users/${id}`);
+  expect(await post('withdraw')).toBe(200);
+  expect(await post('withdraw')).toBe(409);
+  expect((await detail()).json.user.status).toBe('withdrawal_pending');
+
+  expect(await post('purge', {})).toBe(400);
+  expect(await post('purge', { nickname: '번개' })).toBe(409);
+  expect((await detail()).status).toBe(200);
+  expect(await post('purge', { nickname: '번개손' })).toBe(200);
+  expect((await detail()).status).toBe(404);
+});
+
 it('카테고리 켜고 끄기: 개수에 켜짐이 나오고, 낼 문제가 없어지면 거절', async () => {
   const set = (code: string, body: object) => call('PUT', `/categories/${code}`, body);
   const active = async (code: string) => CountsSchema.parse((await call('GET', '/counts')).json).categories.find((c) => c.code === code)!.isActive;

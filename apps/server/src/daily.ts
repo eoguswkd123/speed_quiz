@@ -59,7 +59,7 @@ export class DailyBatch {
       const purged = await purgeWithdrawn(this.db, now);
       const adjusted = await adjustDifficulty(this.db, now);
       const paused = await pauseOutliers(this.db);
-      log(`하루 배치: 난이도 조정 ${adjusted}개, 출제 중지 ${paused}개, 탈퇴자 파기 ${purged}명`);
+      log(`하루 배치: 난이도 조정 ${adjusted}개, 출제 중지 ${paused}개, 탈퇴·설정 안 한 계정 파기 ${purged}개`);
     } catch (e) {
       this.cleanupDoneFor = 0;
       logError('하루 배치 (1분 뒤 다시 시도)', e);

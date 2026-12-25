@@ -7,8 +7,9 @@ import { Button } from '@/components/button';
 import { NicknameInput } from '@/components/nickname-input';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { openPage } from '@/features/support/links';
 import { useTheme } from '@/hooks/use-theme';
-import { ApiError } from '@/services/api/client';
+import { errorMessage } from '@/services/api/client';
 import { putProfile } from '@/services/api/endpoints';
 import { useSession } from '@/stores/session';
 
@@ -20,7 +21,7 @@ const AGE_BANDS: { value: AgeBand; label: string }[] = AgeBandSchema.options.map
 
 export default function OnboardingScreen() {
   const theme = useTheme();
-  const { token, setMe } = useSession();
+  const { token, setMe, leaveUnder14 } = useSession();
   const [nickname, setNickname] = useState('');
   const [ageBand, setAgeBand] = useState<AgeBand | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,9 +35,10 @@ export default function OnboardingScreen() {
     setBusy(true);
     setError(null);
     try {
-      setMe(await putProfile(token, { nickname: nickname.trim(), ageBand, agreedToTerms: true }));
+      if (blocked) await leaveUnder14();
+      else setMe(await putProfile(token, { nickname: nickname.trim(), ageBand, agreedToTerms: true }));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -68,22 +70,31 @@ export default function OnboardingScreen() {
           ))}
           {blocked && (
             <ThemedText type="small" style={{ color: theme.danger }}>
-              만 14세 미만은 이용할 수 없어요.
+              만 14세 미만은 이용할 수 없어요. 확인을 누르면 로그인하면서 저장한 정보를 바로 지워요.
             </ThemedText>
           )}
         </View>
 
-        <ThemedText type="small" themeColor="textSecondary">
-          {/* TODO: 고지 웹 페이지 URL이 생기면 링크로 (기획안 5.5) */}
-          시작하면 이용약관과 개인정보처리방침에 동의하는 것으로 봐요.
-        </ThemedText>
+        {!blocked && (
+          <ThemedText type="small" themeColor="textSecondary">
+            시작하면{' '}
+            <ThemedText type="small" style={styles.link} accessibilityRole="link" onPress={() => void openPage('terms')}>
+              이용약관
+            </ThemedText>
+            과{' '}
+            <ThemedText type="small" style={styles.link} accessibilityRole="link" onPress={() => void openPage('privacy')}>
+              개인정보처리방침
+            </ThemedText>
+            에 동의하는 것으로 봐요.
+          </ThemedText>
+        )}
 
         {error && (
           <ThemedText type="small" style={{ color: theme.danger }}>
             {error}
           </ThemedText>
         )}
-        <Button title="동의하고 시작" onPress={() => void submit()} disabled={!valid} loading={busy} />
+        <Button title={blocked ? '확인' : '동의하고 시작'} onPress={() => void submit()} disabled={!valid && !blocked} loading={busy} />
       </ScrollView>
     </Screen>
   );
@@ -94,5 +105,6 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   radioRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  link: { textDecorationLine: 'underline' },
   radioDot: { width: 10, height: 10, borderRadius: 5 },
 });

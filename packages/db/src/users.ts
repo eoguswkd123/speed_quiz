@@ -115,6 +115,14 @@ export async function cancelWithdrawal(db: Db, userId: string, now = new Date())
   });
 }
 
+/**
+ * 만 14세 미만으로 확인된 사용자를 유예 없이 파기 (기획안 5.2). 세션·제재는 함께 지워지고 답안·신고는 누구의 것인지 알 수 없게 됨.
+ * 되돌릴 수 없으므로 닉네임까지 같을 때만 지움 (처음 설정 전이면 null). 지웠으면 true
+ */
+export async function purgeUser(db: Db, userId: string, nickname: string | null): Promise<boolean> {
+  return (await db.user.deleteMany({ where: { id: userId, nickname } })).count > 0;
+}
+
 export async function touchLastSeen(db: Db, userId: string, now = new Date()): Promise<void> {
   await db.user.update({ where: { id: userId }, data: { lastSeenAt: now } });
 }

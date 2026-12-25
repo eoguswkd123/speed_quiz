@@ -14,11 +14,13 @@ import {
   importQuestions,
   listUsers,
   pendingQuestions,
+  purgeUser,
   questionCounts,
   questionsToCheck,
   rejectApproved,
   rejectedQuestions,
   replaceNickname,
+  requestWithdrawal,
   resolveQuestion,
   reviewQuestion,
   sanctionUser,
@@ -40,6 +42,7 @@ import {
   NicknameChangeRequestSchema,
   NoticeRequestSchema,
   OperatorRequestSchema,
+  PurgeRequestSchema,
   RejectRequestSchema,
   ResolveRequestSchema,
   ReviewRequestSchema,
@@ -53,7 +56,7 @@ import {
   type ListedQuestion,
 } from '@speed-quiz/protocol/src/admin';
 
-import { logError } from './log';
+import { log, logError } from './log';
 
 /** 문제 파일을 그대로 받으므로 게임 API보다 크게 */
 const MAX_BODY_BYTES = 5_000_000;
@@ -61,7 +64,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve|\/reject)?$/;
 const CATEGORY_ROUTE = /^PUT \/admin\/categories\/([a-z_]+)$/;
 const NOTICE_ROUTE = /^DELETE \/admin\/notices\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
-const USER_ROUTE = /^(GET|POST) \/admin\/users\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sanction|\/nickname|\/operator|\/cancel)?$/;
+const USER_ROUTE = /^(GET|POST) \/admin\/users\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sanction|\/nickname|\/operator|\/cancel|\/withdraw|\/purge)?$/;
 const REASON_MESSAGE = `사유를 적어 주세요 (${SANCTION_REASON_MAX}자까지)`;
 
 class AdminError extends Error {
@@ -170,7 +173,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 export function createAdminApi(db: Db): Server {
-  /** 사용자 확인과 제재 (기획안 8.3). 게임 중이면 게임 서버가 다음 문제 전에 적용함 */
+  /** 사용자 확인, 제재(기획안 8.3), 탈퇴·삭제(5.2). 게임 중이면 게임 서버가 다음 문제 전에 적용함 */
   async function handleUser(req: IncomingMessage, url: URL, method: string, id: string, action: string | undefined): Promise<unknown> {
     const detail = await userDetail(db, id, url.searchParams.get('suspicious') === '1');
     if (!detail) throw new AdminError(404, '없는 사용자입니다');
@@ -199,6 +202,18 @@ export function createAdminApi(db: Db): Server {
       if (!(await cancelLastSanction(db, id, new Date(), body.data.sanctionId))) {
         throw new AdminError(409, '이미 취소했거나 그 뒤에 다른 제재가 있습니다. 새로고침해 주세요');
       }
+      return { ok: true };
+    }
+    if (method === 'POST' && action === '/withdraw') {
+      if (detail.user.status === 'withdrawal_pending') throw new AdminError(409, '이미 탈퇴를 신청한 사용자입니다');
+      await requestWithdrawal(db, id);
+      return { ok: true };
+    }
+    if (method === 'POST' && action === '/purge') {
+      const body = PurgeRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      if (!(await purgeUser(db, id, body.data.nickname))) throw new AdminError(409, '닉네임이 다릅니다. 지금 닉네임을 그대로 적어 주세요');
+      log('만 14세 미만으로 확인된 사용자 1명 파기');
       return { ok: true };
     }
     throw new AdminError(404, '없는 주소입니다');

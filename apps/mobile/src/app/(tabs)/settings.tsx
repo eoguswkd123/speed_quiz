@@ -8,9 +8,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useNotices } from '@/features/notices/use-notices';
+import { openContact, openPage } from '@/features/support/links';
 import { errorMessage } from '@/services/api/client';
 import { withdraw } from '@/services/api/endpoints';
-import { API_URL } from '@/services/config';
+import { API_URL, CONTACT_EMAIL } from '@/services/config';
 import { useSession } from '@/stores/session';
 
 export default function SettingsScreen() {
@@ -51,9 +52,19 @@ export default function SettingsScreen() {
         <Link href="/notices">
           <ThemedText>알림 보기{unread.count > 0 ? ` 🔔 ${unread.count}` : ''}</ThemedText>
         </Link>
-        {/* TODO: 고지 웹 페이지가 생기면 링크 (기획안 5.5), 문의 이메일 (8.4) */}
-        <ThemedText themeColor="textSecondary">이용약관 · 개인정보처리방침 (준비 중)</ThemedText>
-        <ThemedText themeColor="textSecondary">문의하기 (준비 중)</ThemedText>
+        {CONTACT_EMAIL ? (
+          <ThemedText accessibilityRole="link" onPress={() => void openContact()}>
+            문의하기
+          </ThemedText>
+        ) : (
+          <ThemedText themeColor="textSecondary">문의하기 (준비 중)</ThemedText>
+        )}
+        <ThemedText accessibilityRole="link" onPress={() => void openPage('terms')}>
+          이용약관
+        </ThemedText>
+        <ThemedText accessibilityRole="link" onPress={() => void openPage('privacy')}>
+          개인정보처리방침
+        </ThemedText>
 
         <View style={styles.spacer} />
         <Button title="탈퇴하기" variant="danger" onPress={confirmWithdraw} />

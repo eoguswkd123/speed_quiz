@@ -1,5 +1,16 @@
 /** 회차 엔진: 실제 테스트 DB + 가상 시계로 여러 회차와 서버 재시작을 확인 */
-import { addNotice, createDevUser, getRanking, loadProgress, sanctionUser, seedQuestions, setProfile, type User } from '@speed-quiz/db';
+import {
+  addNotice,
+  createDevUser,
+  getRanking,
+  loadProgress,
+  purgeUser,
+  requestWithdrawal,
+  sanctionUser,
+  seedQuestions,
+  setProfile,
+  type User,
+} from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { PHASE_OFFSETS, ROUND_MS, parseServerMessage, type ServerMessage, type ServerMessageOf } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -296,4 +307,24 @@ it('게임 중 제재: 다음 문제 전에 알리고, 경고는 콤보를 0부�
   expect(a.last('round.result').my.combo).toBe(1);
   expect(a.last('round.wait').hourlyTop).toMatchObject([{ nickname: '가가', value: 100 }]);
   expect(a.seen.filter((m) => m.type === 'notice')).toHaveLength(2); // 한 번만 알림
+});
+
+it('게임 중 파기·탈퇴 처리: 다음 문제 전에 내보내고, 그 회차 결과는 모두 저장하고 게임은 이어짐', async () => {
+  const [a, b, c] = [await phone('가가'), await phone('나나'), await phone('다다')];
+  for (const p of [a, b, c]) await engine.connect(p.user, p);
+  await at(2_000);
+  for (const p of [a, b, c]) await p.answer(true, 1_500);
+  await purgeUser(db, a.user.id, '가가');
+  await requestWithdrawal(db, b.user.id);
+  await at(WAIT);
+  expect([a, b].map((p) => p.last('error').code)).toEqual(['unauthorized', 'withdrawal_pending']);
+  expect([a.closed, b.closed, c.closed]).toEqual([true, true, false]);
+  const saved = await db.answer.findMany({ select: { userId: true } });
+  expect(new Set(saved.map((x) => x.userId))).toEqual(new Set([null, b.user.id, c.user.id]));
+  expect(c.last('round.wait').hourlyTop.map((x) => x.nickname)).toEqual(['다다']);
+
+  await at(ROUND_MS + 2_000);
+  await c.answer(true, 1_500);
+  await at(ROUND_MS + CLOSE);
+  expect(c.last('round.result')).toMatchObject({ participants: 1, my: { combo: 2 } });
 });

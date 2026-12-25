@@ -5,7 +5,7 @@ import { adjustDifficulty, pauseOutliers, purgeWithdrawn } from './maintenance';
 import { abortUnfinishedRounds, markServed, prepareRound } from './rounds';
 import { seedQuestions } from './seed';
 import { resetTables, testDb as db } from './test/db';
-import { createDevUser, createSession } from './users';
+import { createDevUser, createSession, setProfile } from './users';
 
 const DAY = 24 * 3600_000;
 const MIDNIGHT = Date.parse('2026-12-22T15:00:00Z'); // 12월 23일 0시 KST
@@ -59,5 +59,13 @@ describe('DB', () => {
     expect((await db.user.findMany({ orderBy: { devDevice: 'asc' } })).map((u) => u.id)).toEqual([recent.id, active.id]);
     expect(await db.session.count()).toBe(0);
     expect(await db.answer.findMany()).toMatchObject([{ userId: null, status: 'wrong' }]);
+  });
+
+  it('처음 설정을 7일 안에 마치지 않은 계정도 지움', async () => {
+    const [unfinished, finished] = [await createDevUser(db, 'a', null), await createDevUser(db, 'b', null)];
+    await setProfile(db, finished.id, '가가', '19to39');
+    expect(await purgeWithdrawn(db, new Date(unfinished.createdAt.getTime() + 6.9 * DAY))).toBe(0);
+    expect(await purgeWithdrawn(db, new Date(finished.createdAt.getTime() + 7 * DAY))).toBe(1);
+    expect(await db.user.findMany()).toMatchObject([{ id: finished.id }]);
   });
 });

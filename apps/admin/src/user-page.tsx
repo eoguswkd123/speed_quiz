@@ -181,9 +181,10 @@ export function UserPage() {
                       <td colSpan={9}>
                         <UserPanel
                           id={u.id}
-                          onChanged={(text) => {
+                          onChanged={(text, removed) => {
                             setMessage(text);
                             setVersion((v) => v + 1);
+                            if (removed) setOpenId(null);
                           }}
                         />
                       </td>

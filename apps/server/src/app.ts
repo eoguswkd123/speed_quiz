@@ -10,6 +10,7 @@ import {
   findUserBySessionToken,
   getRanking,
   listNotices,
+  purgeUser,
   reportQuestion,
   requestWithdrawal,
   setProfile,
@@ -33,7 +34,7 @@ import {
 } from '@speed-quiz/protocol';
 import { WebSocketServer, type WebSocket } from 'ws';
 
-import type { Connection, RoundEngine } from './engine';
+import { BLOCK_MESSAGE, type Connection, type RoundEngine } from './engine';
 import { log, logError } from './log';
 import { nicknameProblem } from './nickname';
 import { RATE_LIMITS, RateLimiter, clientIp, type RateLimits } from './rate-limit';
@@ -161,6 +162,11 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
       const { nickname, ageBand } = body.data;
       return saveNickname(nickname, () => setProfile(db, user.id, nickname, ageBand));
     }
+    // 처음 설정에서 만 14세 미만이라고 답함 → 로그인할 때 저장한 정보를 바로 파기 (기획안 5.2)
+    if (route === 'POST /me/under14') {
+      if (!(await purgeUser(db, user.id, null))) throw new HttpError(403, 'forbidden', '이미 이용 중인 계정이에요. 설정에서 탈퇴해 주세요');
+      return { ok: true };
+    }
     if (route === 'PUT /me/nickname') {
       useLimit('nickname', user.id);
       // 처음 설정(연령대·약관 동의)을 건너뛰고 닉네임만 정할 수 없게 함
@@ -171,7 +177,7 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
     }
     if (route === 'POST /me/withdraw') {
       const updated = await requestWithdrawal(db, user.id);
-      engine.kick(user.id, 'withdrawal_pending', '탈퇴 유예 중');
+      engine.kick(user.id, 'withdrawal_pending');
       return toMe(updated);
     }
     if (route === 'POST /me/withdraw-cancel') return toMe(await cancelWithdrawal(db, user.id));
@@ -250,12 +256,9 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
         return reject('update_required', '앱 업데이트가 필요합니다', WS_CLOSE.updateRequired);
       }
       const user = await findUserBySessionToken(db, token);
-      if (!user) return reject('unauthorized', '로그인이 필요합니다', WS_CLOSE.unauthorized);
+      if (!user) return reject('unauthorized', BLOCK_MESSAGE.unauthorized, WS_CLOSE.unauthorized);
       if (overLimit('user', user.id) > 0) return ws.close(1013, 'rate limited'); // 앱은 잠시 뒤 다시 연결
-      if (user.status !== 'active') {
-        const message = user.status === 'suspended' ? '이용이 정지된 계정' : '탈퇴 유예 중';
-        return reject(user.status, message, WS_CLOSE.accountBlocked);
-      }
+      if (user.status !== 'active') return reject(user.status, BLOCK_MESSAGE[user.status], WS_CLOSE.accountBlocked);
       await touchLastSeen(db, user.id);
       await engine.connect(user, conn, () => ws.readyState === ws.OPEN);
       if (ws.readyState === ws.OPEN) userId = user.id;

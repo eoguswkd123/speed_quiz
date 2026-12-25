@@ -59,6 +59,11 @@ export function createUser(deviceName: string, installReferrer: string | null): 
   return user;
 }
 
+export function deleteUser(user: User): void {
+  users.delete(user.id);
+  byToken.delete(user.token);
+}
+
 export const findByToken = (token: string) => byToken.get(token);
 export const allUsers = () => users.values();
 

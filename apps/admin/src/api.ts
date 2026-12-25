@@ -61,6 +61,10 @@ export const api = {
     (await call(NicknameChangeResultSchema, 'POST', `/users/${id}/nickname`, { reason })).nickname,
   setOperator: (id: string, isOperator: boolean) => call(OkSchema, 'POST', `/users/${id}/operator`, { isOperator }),
   cancelSanction: (id: string, sanctionId: string) => call(OkSchema, 'POST', `/users/${id}/cancel`, { sanctionId }),
+  /** 7일 유예 뒤 삭제. 그동안 앱에서 취소할 수 있음 */
+  withdraw: (id: string) => call(OkSchema, 'POST', `/users/${id}/withdraw`),
+  /** 유예 없이 바로 삭제 */
+  purge: (id: string, nickname: string) => call(OkSchema, 'POST', `/users/${id}/purge`, { nickname }),
   notices: async () => (await call(AdminNoticesSchema, 'GET', '/notices')).notices,
   addNotice: (notice: NoticeRequest) => call(OkSchema, 'POST', '/notices', notice),
   deleteNotice: (id: string) => call(OkSchema, 'DELETE', `/notices/${id}`),

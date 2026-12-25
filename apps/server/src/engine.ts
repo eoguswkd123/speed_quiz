@@ -89,6 +89,14 @@ const CLOCK_SYNC_MS = 500;
 /** 새 제재·공지를 찾을 때 돌아보는 시간 (DB가 잠깐 끊겨도 놓치지 않게) */
 const MODERATION_LOOKBACK_MS = 10 * 60_000;
 
+/** 게임에 들어올 수 없는 이유. 접속할 때와 게임 중에 내보낼 때 함께 씀 */
+export const BLOCK_MESSAGE = {
+  withdrawal_pending: '탈퇴 유예 중',
+  suspended: '이용이 정지된 계정',
+  /** 계정이 파기됨 */
+  unauthorized: '로그인이 필요합니다',
+};
+
 const nextBoundary = (now: number): number => (Math.floor(now / ROUND_MS) + 1) * ROUND_MS;
 
 export class RoundEngine {
@@ -170,12 +178,12 @@ export class RoundEngine {
     this.markLeft(userId);
   }
 
-  /** 탈퇴 신청 등으로 게임에서 내보냄 */
-  kick(userId: string, code: 'withdrawal_pending' | 'suspended', message: string): void {
+  /** 게임에서 내보냄. 앱은 이유(code)에 맞는 화면으로 옮겨 감 */
+  kick(userId: string, code: keyof typeof BLOCK_MESSAGE): void {
     const conn = this.connections.get(userId);
     if (!conn) return;
     this.disconnect(userId, conn);
-    conn.send(encodeServer('error', { code, message }));
+    conn.send(encodeServer('error', { code, message: BLOCK_MESSAGE[code] }));
     conn.close();
   }
 
@@ -405,19 +413,20 @@ export class RoundEngine {
   }
 
   /**
-   * 터미널 명령으로 넣은 제재·공지를 게임 중인 사용자에게 적용 (회차마다 결과를 보여 준 뒤).
+   * 관리 웹이나 터미널에서 한 제재·공지·탈퇴·파기를 게임 중인 사용자에게 적용 (회차마다 결과를 보여 준 뒤).
    * 켤 때 이미 있던 것은 적용하지 않음: 접속할 때 상태와 콤보를 DB에서 읽고, 알림은 앱이 목록으로 받음.
    */
   private async syncModeration(apply: boolean): Promise<void> {
-    const { sanctions, notices } = await recentModeration(this.db, new Date(this.now() - MODERATION_LOOKBACK_MS));
+    const since = new Date(this.now() - MODERATION_LOOKBACK_MS);
+    const { sanctions, notices, blocked } = await recentModeration(this.db, since, [...this.connections.keys()]);
     const isNew = ({ id }: { id: string }) => !this.moderated.has(id) && this.moderated.add(id) && apply;
     for (const s of sanctions.filter(isNew)) {
       const player = this.players.get(s.userId);
       if (player && s.scoresVoidFrom) player.combo = player.comboMsSum = 0;
       const { id, title, body } = sanctionItem(s);
       this.connections.get(s.userId)?.send(encodeServer('notice', { id, title, body }));
-      if (s.user.status === 'suspended') this.kick(s.userId, 'suspended', '이용이 정지된 계정');
     }
+    for (const { id, status } of blocked) this.kick(id, status ?? 'unauthorized');
     for (const { id, title, body } of notices.filter(isNew).map(noticeItem)) {
       for (const conn of this.connections.values()) conn.send(encodeServer('notice', { id, title, body }));
     }

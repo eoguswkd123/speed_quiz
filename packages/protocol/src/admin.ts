@@ -152,6 +152,8 @@ export type SanctionRequest = z.infer<typeof SanctionRequestSchema>;
 export const NicknameChangeRequestSchema = z.object({ reason: SanctionReasonSchema });
 export const NicknameChangeResultSchema = z.object({ nickname: z.string() });
 export const OperatorRequestSchema = z.object({ isOperator: z.boolean() });
+/** 만 14세 미만 삭제. 되돌릴 수 없으므로 운영자가 직접 적은 닉네임이 같을 때만 지움 */
+export const PurgeRequestSchema = z.object({ nickname: z.string() });
 /** 화면에서 본 제재. 그사이 새 제재가 생겼으면 취소하지 않음 */
 export const CancelSanctionRequestSchema = z.object({ sanctionId: z.string() });
 

@@ -107,7 +107,13 @@ export async function finishRound(db: Db, roundId: string, answers: RoundAnswer[
       },
     });
     if (count === 0) return false;
-    if (answers.length > 0) await tx.answer.createMany({ data: answers.map((a) => ({ ...a, roundId })) });
+    if (answers.length > 0) {
+      // 회차 도중 파기된 사용자의 답은 익명으로 저장. 저장이 끝날 때까지는 지워지지 않게 잠금
+      const ids = answers.map((a) => a.userId);
+      const users = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE id = ANY(${ids}::uuid[]) FOR KEY SHARE`;
+      const existing = new Set(users.map((u) => u.id));
+      await tx.answer.createMany({ data: answers.map((a) => ({ ...a, roundId, userId: existing.has(a.userId) ? a.userId : null })) });
+    }
     // LEAST는 NULL을 무시함 → 정답자가 없으면 기존 값 유지
     await tx.$executeRaw`
       UPDATE questions q SET

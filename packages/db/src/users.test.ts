@@ -1,8 +1,19 @@
 import { ProfileRequestSchema } from '@speed-quiz/protocol';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { sanctionUser } from './sanctions';
 import { testDb as db, resetTables } from './test/db';
-import { NicknameTakenError, Under14Error, changeNickname, createDevUser, createSession, findUserBySessionToken, hashToken, setProfile } from './users';
+import {
+  NicknameTakenError,
+  Under14Error,
+  changeNickname,
+  createDevUser,
+  createSession,
+  findUserBySessionToken,
+  hashToken,
+  purgeUser,
+  setProfile,
+} from './users';
 
 beforeEach(resetTables);
 afterAll(() => db.$disconnect());
@@ -71,6 +82,19 @@ describe('사용자·세션', () => {
     const u = await createDevUser(db, 'a', null);
     await expect(setProfile(db, u.id, '어린이', 'under14')).rejects.toBeInstanceOf(Under14Error);
     expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).ageBand).toBeNull();
+  });
+
+  it('바로 파기: 닉네임까지 같을 때만 지우고, 세션과 제재도 함께 지워짐', async () => {
+    const [a, b] = [await createDevUser(db, 'a', null), await createDevUser(db, 'b', null)];
+    await setProfile(db, a.id, '가가', '19to39');
+    await createSession(db, a.id);
+    await sanctionUser(db, a.id, { reason: '매크로', voidScores: true });
+    for (const nickname of ['나나', null]) expect(await purgeUser(db, a.id, nickname)).toBe(false);
+    expect(await purgeUser(db, a.id, '가가')).toBe(true);
+    expect(await purgeUser(db, a.id, '가가')).toBe(false);
+    expect([await db.session.count(), await db.sanction.count()]).toEqual([0, 0]);
+    expect(await purgeUser(db, b.id, null)).toBe(true); // 처음 설정 전
+    expect(await db.user.count()).toBe(0);
   });
 
   it('탈퇴 유예는 탈퇴신청일시가 있어야 함 (없으면 파기 배치에서 빠짐)', async () => {

@@ -1,4 +1,4 @@
-/** 사용자 한 명: 최근 답안, 제재 이력, 제재 (기획안 8.3). 모든 처리는 한 번 더 확인 */
+/** 사용자 한 명: 최근 답안, 제재 이력, 제재 (기획안 8.3), 탈퇴·삭제 (5.2). 모든 처리는 한 번 더 확인 */
 import { SANCTION_REASON_MAX, type AdminSanction, type AdminUser, type AdminUserDetail } from '@speed-quiz/protocol/src/admin';
 import { useEffect, useState } from 'react';
 
@@ -8,10 +8,18 @@ import { dateTime, dateTimeSeconds, seconds } from './time';
 const ANSWER_STATUS = { correct: '정답', wrong: '오답', invalid: '인정 안 됨', away_void: '자리 이탈' };
 const DAY_MS = 24 * 3600_000;
 
-type Action = 'warning' | 'suspend7' | 'suspend30' | 'nickname' | 'operator' | 'cancel';
+type Action = 'warning' | 'suspend7' | 'suspend30' | 'nickname' | 'operator' | 'cancel' | 'withdraw' | 'purge';
+/** 사유를 적는 처리 */
 const LABEL = { warning: '경고', suspend7: '7일 정지', suspend30: '30일 정지', nickname: '닉네임 변경' };
 const DAYS = { warning: null, suspend7: 7, suspend30: 30 } as const;
 const NEXT_STEP = ['warning', 'suspend7', 'suspend30'] as const;
+
+function submitLabel(action: Action, user: AdminUser): string {
+  if (action === 'operator') return user.isOperator ? '운영자 해제하기' : '운영자로 지정하기';
+  if (action === 'cancel') return '제재 취소하기';
+  if (action === 'withdraw') return '탈퇴 처리하기';
+  return action === 'purge' ? '바로 삭제하기' : `${LABEL[action]}하기`;
+}
 
 function sanctionText(s: AdminSanction): string {
   const what =
@@ -19,12 +27,13 @@ function sanctionText(s: AdminSanction): string {
   return [what, s.reason, s.scoresVoided && '그날 점수 취소'].filter(Boolean).join(' · ');
 }
 
-export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: string) => void }) {
+export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: string, removed: boolean) => void }) {
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [suspiciousOnly, setSuspiciousOnly] = useState(false);
   const [version, setVersion] = useState(0);
   const [confirming, setConfirming] = useState<{ action: Action; at: number } | null>(null);
   const [reason, setReason] = useState('');
+  const [typedName, setTypedName] = useState('');
   const [voidScores, setVoidScores] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +62,7 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
   const open = (action: Action) => {
     setConfirming({ action, at: Date.now() });
     setReason('');
+    setTypedName('');
     setVoidScores(true);
     setError(null);
   };
@@ -66,6 +76,14 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
       await api.cancelSanction(id, cancelable!.id);
       return `${user.nickname}: 제재를 취소했습니다`;
     }
+    if (action === 'withdraw') {
+      await api.withdraw(id);
+      return `${user.nickname}: 탈퇴 처리했습니다. 7일 뒤 삭제됩니다`;
+    }
+    if (action === 'purge') {
+      await api.purge(id, typedName.trim());
+      return '사용자 1명의 정보를 삭제했습니다';
+    }
     if (action === 'nickname') return `${user.nickname}: 닉네임을 ${await api.replaceNickname(id, reason)}(으)로 바꿨습니다`;
     await api.sanction(id, { days: DAYS[action], reason, voidScores });
     return `${user.nickname}: ${LABEL[action]} 처리했습니다${voidScores ? '. 오늘 점수도 취소했습니다' : ''}`;
@@ -75,7 +93,7 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
     setBusy(true);
     setError(null);
     try {
-      onChanged(await submit(action));
+      onChanged(await submit(action), action === 'purge');
       setConfirming(null);
     } catch (e) {
       setError(messageOf(e));
@@ -111,6 +129,12 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
               />
             </label>
           )}
+          {confirming.action === 'purge' && (
+            <label>
+              확인을 위해 닉네임을 그대로 적어 주세요
+              <input autoFocus value={typedName} placeholder={user.nickname} onChange={(e) => setTypedName(e.target.value)} />
+            </label>
+          )}
           {confirming.action in DAYS && (
             <label className="check">
               <input type="checkbox" checked={voidScores} onChange={(e) => setVoidScores(e.target.checked)} />
@@ -121,14 +145,10 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
             <button
               type="submit"
               className={confirming.action === 'operator' || confirming.action === 'cancel' ? 'approve' : 'reject'}
-              disabled={busy || (confirming.action in LABEL && !reason.trim())}>
-              {confirming.action === 'operator'
-                ? user.isOperator
-                  ? '운영자 해제하기'
-                  : '운영자로 지정하기'
-                : confirming.action === 'cancel'
-                  ? '제재 취소하기'
-                  : `${LABEL[confirming.action]}하기`}
+              disabled={
+                busy || (confirming.action in LABEL && !reason.trim()) || (confirming.action === 'purge' && typedName.trim() !== user.nickname)
+              }>
+              {submitLabel(confirming.action, user)}
             </button>
             <button type="button" disabled={busy} onClick={() => setConfirming(null)}>
               뒤로
@@ -210,6 +230,18 @@ export function UserPanel({ id, onChanged }: { id: string; onChanged: (message: 
               {user.isOperator ? '운영자 해제' : '운영자 지정'}
             </button>
           </div>
+
+          <h3>탈퇴·삭제</h3>
+          <div className="actions">
+            {user.status !== 'withdrawal_pending' && (
+              <button type="button" onClick={() => open('withdraw')}>
+                탈퇴 처리 (이메일로 요청받음)
+              </button>
+            )}
+            <button type="button" className="reject" onClick={() => open('purge')}>
+              바로 삭제 (만 14세 미만)
+            </button>
+          </div>
         </>
       )}
     </div>
@@ -233,6 +265,27 @@ function Confirm({ action, at, user, target }: { action: Action; at: number; use
         <h3>{name}의 제재를 취소할까요?</h3>
         {target && <p>{sanctionText(target)}</p>}
         <p>취소한 점수가 돌아오고, 남은 정지가 없으면 바로 풀립니다. 사용자에게 취소됐다고 알려집니다.</p>
+      </>
+    );
+  }
+  if (action === 'withdraw') {
+    return (
+      <>
+        <h3>{name}을(를) 탈퇴 처리할까요?</h3>
+        <p>
+          가입 {dateTime(user.createdAt)} · 마지막 접속 {user.lastSeenAt ? dateTime(user.lastSeenAt) : '없음'}
+        </p>
+        <p>이메일에 적힌 때와 비슷한지 먼저 확인해 주세요. 닉네임은 랭킹에 공개되어 누구나 알 수 있습니다.</p>
+        <p>바로 게임을 할 수 없게 되고 7일 뒤 정보가 삭제됩니다. 그 전에는 사용자가 앱을 켜서 취소할 수 있습니다.</p>
+      </>
+    );
+  }
+  if (action === 'purge') {
+    return (
+      <>
+        <h3>{name}의 정보를 바로 삭제할까요?</h3>
+        <p className="bad">되돌릴 수 없습니다. 만 14세 미만으로 확인된 사용자만 삭제해 주세요.</p>
+        <p>닉네임, 연령대, 로그인 정보, 제재 이력이 지워집니다. 답안은 누구의 것인지 알 수 없게 바뀌어 통계에만 쓰입니다.</p>
       </>
     );
   }

@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import type { Me } from '@speed-quiz/protocol';
 
 import { ApiError, setUnauthorizedHandler } from '@/services/api/client';
-import { getMe } from '@/services/api/endpoints';
+import { getMe, leaveUnder14 } from '@/services/api/endpoints';
 import { queryClient } from '@/services/query-client';
 
 const TOKEN_KEY = 'session.token';
@@ -16,12 +16,15 @@ interface SessionState {
   hydrated: boolean;
   token: string | null;
   me: Me | null;
+  /** 만 14세 미만이라고 답해 계정을 지움 → 앱을 다시 켤 때까지 로그인하지 않음 (자동 로그인으로 바로 다시 가입되지 않게) */
+  under14: boolean;
   hydrate: () => Promise<void>;
   signIn: (token: string, me: Me) => Promise<void>;
   setMe: (me: Me) => void;
   /** 서버의 내 상태(탈퇴 유예·정지 등)를 다시 받아 게이트에 반영 */
   refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
+  leaveUnder14: () => Promise<void>;
 }
 
 async function readToken(): Promise<string | null> {
@@ -38,6 +41,7 @@ export const useSession = create<SessionState>((set, get) => ({
   hydrated: false,
   token: null,
   me: null,
+  under14: false,
 
   hydrate: async () => {
     const token = await readToken();
@@ -74,6 +78,14 @@ export const useSession = create<SessionState>((set, get) => ({
     queryClient.clear();
     set({ token: null, me: null });
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+  },
+
+  leaveUnder14: async () => {
+    const { token, signOut } = get();
+    if (!token) return;
+    await leaveUnder14(token);
+    set({ under14: true });
+    await signOut();
   },
 }));
 

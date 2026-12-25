@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import type { RankingEntry, RankingType } from '@speed-quiz/protocol';
 
 import { Button } from '@/components/button';
@@ -10,6 +10,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset } from '@/constants/theme';
+import { shareDaily } from '@/features/ranking/share-daily';
 import { useTheme } from '@/hooks/use-theme';
 import { errorMessage } from '@/services/api/client';
 import { getRanking } from '@/services/api/endpoints';
@@ -38,17 +39,6 @@ export default function RankingScreen() {
     enabled: !!token && focused,
     refetchInterval: focused ? 15_000 : false,
   });
-
-  const shareDaily = async () => {
-    try {
-      const daily = await getRanking(token!, 'daily', 'current');
-      const msg = daily.me ? `오늘 스피드 퀴즈 일일 랭킹 ${daily.me.rank}위!` : '30초마다 같은 문제, 스피드 퀴즈';
-      // TODO: 스토어 링크 (출시 후, 기획안 10.1)
-      await Share.share({ message: msg });
-    } catch (e) {
-      Alert.alert('공유하지 못했어요', errorMessage(e));
-    }
-  };
 
   const isHourly21 = type === 'hourly' && period === 'current' && kstTime().hour === 21;
 

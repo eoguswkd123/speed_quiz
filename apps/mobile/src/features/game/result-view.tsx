@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PHASE_OFFSETS, REPORT_REASON_LABEL, ROUND_MS, type ReportReason, type ResultStatus } from '@speed-quiz/protocol';
 
+import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { shareDaily } from '@/features/ranking/share-daily';
 import { useTheme } from '@/hooks/use-theme';
 import { errorMessage } from '@/services/api/client';
 import { reportQuestion } from '@/services/api/endpoints';
@@ -14,6 +16,7 @@ import { useSession } from '@/stores/session';
 import { ChoiceButton, type ChoiceTone } from './choice-button';
 import { Countdown } from './countdown';
 import type { RoundState } from './round-reducer';
+import { shouldPromptShare } from './share-prompt';
 import { useTopSpace } from './use-top-space';
 
 type Result = Extract<RoundState, { phase: 'result' }>;
@@ -31,6 +34,7 @@ export function ResultView({ view }: { view: Result }) {
   const paddingTop = useTopSpace();
   const { result, choices, text } = view;
   const { my } = result;
+  const [sharePrompt] = useState(() => shouldPromptShare(result.roundId));
 
   useEffect(() => {
     // 답하지 않은 회차는 진동 생략 (켜 두고 지켜보기만 할 때 30초마다 울리지 않게)
@@ -48,6 +52,15 @@ export function ResultView({ view }: { view: Result }) {
       <ThemedText type="subtitle" style={[styles.center, { color: my.status === 'correct' ? theme.success : theme.danger }]}>
         {HEADLINE[my.status]}
       </ThemedText>
+
+      {sharePrompt && (
+        <ThemedView type="backgroundElement" style={styles.share}>
+          <ThemedText type="smallBold" style={styles.shareText}>
+            21시 대결이 끝났어요.{'\n'}오늘 순위를 알려 보세요
+          </ThemedText>
+          <Button title="공유" onPress={() => void shareDaily()} />
+        </ThemedView>
+      )}
 
       {text && <ThemedText style={styles.center}>{text}</ThemedText>}
       {choices && (
@@ -142,6 +155,8 @@ const styles = StyleSheet.create({
   wrap: { gap: 16 },
   next: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   center: { textAlign: 'center' },
+  share: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 12, paddingLeft: 16 },
+  shareText: { flex: 1 },
   choices: { gap: 8 },
   card: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 16, padding: 16 },
   stat: { alignItems: 'center', gap: 2 },

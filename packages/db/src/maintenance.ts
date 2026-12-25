@@ -1,7 +1,8 @@
 /** 매일 한 번 하는 정리: 난이도 조정, 출제 중지, 탈퇴자 파기. 모두 여러 번 실행해도 안전 */
 import type { Db } from './client';
 
-const WITHDRAWAL_GRACE_MS = 7 * 24 * 3600_000;
+/** 탈퇴 유예, 그리고 처음 설정을 기다려 주는 기간 */
+const GRACE_MS = 7 * 24 * 3600_000;
 /** 응답이 이만큼 쌓이기 전에는 정답률을 믿지 않음 (기획안 8.5) */
 const MIN_ANSWERS = 30;
 
@@ -33,10 +34,14 @@ export function pauseOutliers(db: Db): Promise<number> {
       AND (correct_count >= answer_count * 0.95 OR correct_count < answer_count * 0.1)`;
 }
 
-/** 탈퇴 신청 후 7일이 지난 사용자를 삭제. 세션은 함께 지워지고 답안은 사용자만 비워져 익명이 됨 (기획안 5.2) */
+/**
+ * 탈퇴 신청 후 7일이 지난 사용자를 삭제. 세션은 함께 지워지고 답안은 사용자만 비워져 익명이 됨 (기획안 5.2).
+ * 가입한 지 7일이 지나도록 처음 설정을 마치지 않은 계정도 삭제: 약관에 동의하지 않았고, 만 14세 미만을 고르고 앱을 닫았을 수 있음
+ */
 export async function purgeWithdrawn(db: Db, now = new Date()): Promise<number> {
+  const until = { lte: new Date(now.getTime() - GRACE_MS) };
   const { count } = await db.user.deleteMany({
-    where: { status: 'withdrawal_pending', withdrawalRequestedAt: { lte: new Date(now.getTime() - WITHDRAWAL_GRACE_MS) } },
+    where: { OR: [{ status: 'withdrawal_pending', withdrawalRequestedAt: until }, { nickname: null, createdAt: until }] },
   });
   return count;
 }
