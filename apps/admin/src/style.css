@@ -94,6 +94,8 @@ td.no { min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .notice { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
 .notice p { white-space: pre-wrap; }
+.notice .reply { border-left: 3px solid var(--good); padding-left: 12px; }
+.notice .panel { position: static; width: auto; max-width: none; }
 
 .error, .info { border-radius: 8px; padding: 10px 14px; width: 100%; }
 .error { background: var(--bad-bg); color: var(--bad); }

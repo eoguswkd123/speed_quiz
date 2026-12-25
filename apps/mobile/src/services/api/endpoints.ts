@@ -4,6 +4,7 @@ import {
   NoticesResponseSchema,
   OkResponseSchema,
   RankingResponseSchema,
+  type InquiryRequest,
   type NicknameRequest,
   type ProfileRequest,
   type RankingType,
@@ -35,6 +36,9 @@ export const cancelWithdraw = (token: string) =>
   api('/me/withdraw-cancel', { method: 'POST', token, schema: MeSchema });
 
 export const getNotices = (token: string) => api('/notices', { token, schema: NoticesResponseSchema });
+
+export const sendInquiry = (token: string, body: InquiryRequest) =>
+  api('/inquiries', { method: 'POST', token, body, schema: OkResponseSchema });
 
 export const reportQuestion = (token: string, body: ReportRequest) =>
   api('/reports', { method: 'POST', token, body, schema: OkResponseSchema });

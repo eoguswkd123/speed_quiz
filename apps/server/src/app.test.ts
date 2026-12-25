@@ -1,7 +1,7 @@
 /** REST와 WebSocket 인증 (실제 포트 + 테스트 DB) */
 import type { AddressInfo } from 'node:net';
 
-import { addNotice, prepareRound, sanctionUser, seedQuestions } from '@speed-quiz/db';
+import { addNotice, prepareRound, resolveInquiry, sanctionUser, seedQuestions } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
 import { AuthResponseSchema, MeSchema, NoticesResponseSchema, RankingResponseSchema, WS_CLOSE, encodeClient, parseServerMessage } from '@speed-quiz/protocol';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
@@ -127,6 +127,22 @@ it('정지된 계정: 게임은 접속 불가, 알림에서 사유를 볼 수 �
   expect(items[0]!.body).toContain('매크로 사용');
   await db.user.update({ where: { id: me.id }, data: { suspendedUntil: new Date(Date.now() - 1) } });
   expect((await call('GET', '/me', undefined, token)).json).toMatchObject({ status: 'active' });
+});
+
+it('문의: 정지된 계정도 보낼 수 있고 답변은 알림으로 받음. 처음 설정 전이거나 내용이 없으면 거절', async () => {
+  const { token, me } = await login('폰A');
+  const send = (body: string) => call('POST', '/inquiries', { body, appVersion: '0.1.0' }, token);
+  expect((await send('문의')).status).toBe(403);
+  await profile(token, '퀴즈왕');
+  await sanctionUser(db, me.id, { days: 7, reason: '매크로 사용', voidScores: true });
+  expect(await send(' 매크로를 쓰지 않았어요 ')).toEqual({ status: 200, json: { ok: true } });
+  for (const body of ['  ', '가'.repeat(1_001)]) expect((await send(body)).status).toBe(400);
+
+  const [inquiry] = await db.inquiry.findMany();
+  expect(inquiry).toMatchObject({ userId: me.id, body: '매크로를 쓰지 않았어요', appVersion: '0.1.0' });
+  await resolveInquiry(db, inquiry!.id, '정지를 풀었어요', null);
+  const { items } = NoticesResponseSchema.parse((await call('GET', '/notices', undefined, token)).json);
+  expect(items[0]).toMatchObject({ kind: 'reply', title: '문의에 답변이 왔어요' });
 });
 
 it('요청이 너무 많으면 429: 신고·닉네임은 사용자별, 로그인은 IP별. 다른 요청은 계속 됨', async () => {

@@ -10,6 +10,7 @@
 | [answers](#answers) | 답안 | 한 사람이 한 회차에 낸 답 1행. 회차 마감 때 한꺼번에 저장. 점수는 저장하지 않음 (완료 회차의 정답 수 × 100) |
 | [daily_metric_breakdowns](#daily_metric_breakdowns) | 일별지표분포 | 일별지표를 연령대·유입 경로별로 나눈 인원 수 |
 | [daily_metrics](#daily_metrics) | 일별지표 | 하루(한국 시간) 1행. 다음 날 0시 5분 이후 배치가 저장 |
+| [inquiries](#inquiries) | 문의 | 앱에서 보낸 문의 1건당 1행. 답변은 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.4) |
 | [notices](#notices) | 공지 | 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제 |
 | [question_categories](#question_categories) | 문제카테고리 | 문제 주제 목록. 지우지 않고 is_active로 끔 (부록 A.2) |
 | [question_reports](#question_reports) | 문제신고 | 결과 화면에서 신고 1건당 1행. 한 사람이 같은 문제를 여러 번 신고해도 1건 (기획안 8.5) |
@@ -86,6 +87,26 @@
 |---|---|---|
 | CHECK | `daily_metrics_values_check` | CHECK ((((returned_users >= 0) AND (returned_users <= new_users)) AND ((peak_hour >= 0) AND (peak_hour <= 23)))) |
 | 트리거 | `daily_metrics_set_updated_at` | CREATE TRIGGER daily_metrics_set_updated_at BEFORE UPDATE ON public.daily_metrics FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
+
+## inquiries
+**문의** — 앱에서 보낸 문의 1건당 1행. 답변은 앱 알림 화면에서 본인에게 보임. 사용자를 파기하면 함께 삭제 (기획안 8.4)
+
+| # | 칼럼명 | 논리명 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|---|---|
+| 1 | `id` | 문의ID | uuid | N | uuidv7() | PK | DB가 생성하는 시간순 UUID(uuidv7) |
+| 2 | `user_id` | 사용자ID | uuid | N |  | IDX, FK→users.id | users.id |
+| 3 | `body` | 내용 | text | N |  |  | [개인정보] 사용자가 쓴 글. 이름이나 연락처를 적었을 수 있음 |
+| 4 | `app_version` | 앱버전 | text | N |  |  | 문의를 보낸 앱의 버전. 앱 오류를 확인할 때 씀 |
+| 5 | `reply` | 답변 | text | Y |  |  | 본인에게 그대로 보임. 처리했는데 null이면 답변 없이 끝낸 문의 |
+| 6 | `resolved_at` | 처리일시 | timestamptz(3) | Y |  | IDX | 답변하거나 답변 없이 끝낸 시각. 답변을 고치면 고친 시각. 대기 중이면 null |
+| 7 | `created_at` | 생성일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 문의한 시각 |
+| 8 | `updated_at` | 수정일시 | timestamptz(3) | N | CURRENT_TIMESTAMP |  | 수정 시 트리거(set_updated_at)가 자동 갱신 |
+
+| 구분 | 이름 | 정의 |
+|---|---|---|
+| 외래 키 | `inquiries_user_id_fkey` | FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE |
+| CHECK | `inquiries_reply_check` | CHECK (((reply IS NULL) OR (resolved_at IS NOT NULL))) |
+| 트리거 | `inquiries_set_updated_at` | CREATE TRIGGER inquiries_set_updated_at BEFORE UPDATE ON public.inquiries FOR EACH ROW EXECUTE FUNCTION set_updated_at() |
 
 ## notices
 **공지** — 모든 사용자의 알림 화면에 보이는 글 (장애·종료 안내 등, 기획안 9.1). 내리려면 행을 삭제

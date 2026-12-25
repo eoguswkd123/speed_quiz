@@ -23,9 +23,5 @@ export const WS_URL = `${API_URL.replace(/^http/, 'ws')}${WS_PATH}`;
 /** 고지 웹 페이지 (apps/site) */
 export const SITE_URL = resolveUrl('EXPO_PUBLIC_SITE_URL', process.env.EXPO_PUBLIC_SITE_URL, 5175);
 
-/** 문의 이메일. 개발 중에는 비워 둘 수 있고, 그동안 화면에는 "준비 중"으로 나옴 */
-export const CONTACT_EMAIL = process.env.EXPO_PUBLIC_CONTACT_EMAIL?.trim() ?? '';
-if (!__DEV__ && !CONTACT_EMAIL) throw new Error('릴리스 빌드에는 EXPO_PUBLIC_CONTACT_EMAIL이 있어야 합니다');
-
 /** Play 게임즈 서버용 인증 코드를 받을 웹 클라이언트 ID (Google Cloud 콘솔, Play Console 등록 후) */
 export const PLAY_GAMES_SERVER_CLIENT_ID = process.env.EXPO_PUBLIC_PLAY_GAMES_SERVER_CLIENT_ID ?? '';

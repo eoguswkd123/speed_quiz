@@ -1,7 +1,7 @@
 /** 관리 웹 ↔ 관리 API 형식. 앱에는 필요 없어 index.ts에서 내보내지 않음 → '@speed-quiz/protocol/src/admin'으로 가져올 것 */
 import { z } from 'zod';
 
-import { NoticeItemSchema, UserStatusSchema } from './rest';
+import { INQUIRY_MAX, NoticeItemSchema, UserStatusSchema } from './rest';
 
 export const AdminQuestionSchema = z.object({
   id: z.string(),
@@ -156,6 +156,30 @@ export const OperatorRequestSchema = z.object({ isOperator: z.boolean() });
 export const PurgeRequestSchema = z.object({ nickname: z.string() });
 /** 화면에서 본 제재. 그사이 새 제재가 생겼으면 취소하지 않음 */
 export const CancelSanctionRequestSchema = z.object({ sanctionId: z.string() });
+
+/** 문의 목록: 답변 대기 / 처리함 */
+export const InquiryKindSchema = z.enum(['waiting', 'done']);
+export type InquiryKind = z.infer<typeof InquiryKindSchema>;
+export const AdminInquirySchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  nickname: z.string(),
+  userStatus: UserStatusSchema,
+  body: z.string(),
+  appVersion: z.string(),
+  /** 처리했는데 null이면 답변 없이 끝낸 문의 */
+  reply: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AdminInquiry = z.infer<typeof AdminInquirySchema>;
+export const AdminInquiriesSchema = z.object({ inquiries: z.array(AdminInquirySchema) });
+export const InquiryCountSchema = z.object({ waiting: z.number() });
+/** reply가 null이면 답변 없이 끝냄. resolvedAt은 화면에서 본 값이고, 그사이 바뀌었으면 저장하지 않음 */
+export const InquiryReplyRequestSchema = z.object({
+  reply: z.string().trim().min(1).max(INQUIRY_MAX).nullable(),
+  resolvedAt: z.iso.datetime().nullable(),
+});
 
 export const ImportRequestSchema = z.object({
   fileName: z.string().min(1).max(200),

@@ -2,9 +2,9 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { createDevUser, finishRound, listNotices, markServed, prepareRound, reportQuestion, setProfile } from '@speed-quiz/db';
+import { addInquiry, createDevUser, finishRound, listNotices, markServed, prepareRound, reportQuestion, setProfile } from '@speed-quiz/db';
 import { resetTables, testDb as db } from '@speed-quiz/db/src/test/db';
-import { AdminNoticesSchema, AdminUserDetailSchema, AdminUsersSchema, CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
+import { AdminInquiriesSchema, AdminNoticesSchema, AdminUserDetailSchema, AdminUsersSchema, CountsSchema, ImportResultSchema, ListedQuestionsSchema, QuestionListSchema } from '@speed-quiz/protocol/src/admin';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createAdminApi } from './admin';
@@ -217,6 +217,33 @@ it('공지: 올리면 앱 알림에 보이고, 내리면 사라짐', async () =>
   expect((await call('DELETE', `/notices/${id}`)).status).toBe(200);
   expect((await call('DELETE', `/notices/${id}`)).status).toBe(409);
   expect((await listNotices(db, user.id)).map((n) => n.title)).toEqual(['점검 안내']);
+});
+
+it('문의: 답변하면 앱 알림에 보이고 처리한 목록으로 옮김. 그사이 처리됐으면 거절', async () => {
+  const user = await createDevUser(db, '문의자', null);
+  await setProfile(db, user.id, '퀴즈왕', '19to39');
+  const { id } = await addInquiry(db, user.id, '점수가 이상해요', '0.1.0');
+  const inquiries = async (kind: string) => AdminInquiriesSchema.parse((await call('GET', `/inquiries?kind=${kind}`)).json).inquiries;
+  const send = (reply: string | null, resolvedAt: string | null, to = id) => call('POST', `/inquiries/${to}`, { reply, resolvedAt });
+  expect((await call('GET', '/inquiries/waiting')).json).toEqual({ waiting: 1 });
+  expect(await inquiries('waiting')).toMatchObject([
+    { id, userId: user.id, nickname: '퀴즈왕', userStatus: 'active', body: '점수가 이상해요', appVersion: '0.1.0', reply: null, resolvedAt: null },
+  ]);
+
+  for (const reply of ['  ', '가'.repeat(1_001)]) expect((await send(reply, null)).status).toBe(400);
+  expect((await send('확인했습니다', '어제')).status).toBe(400);
+  expect((await send(' 확인했습니다 ', null)).status).toBe(200);
+  expect((await listNotices(db, user.id))[0]).toMatchObject({ kind: 'reply', body: '확인했습니다\n\n보낸 문의: 점수가 이상해요' });
+  expect((await send('다른 사람의 답변', null)).status).toBe(409);
+  expect((await call('GET', '/inquiries/waiting')).json).toEqual({ waiting: 0 });
+
+  const [done] = await inquiries('done');
+  expect(done).toMatchObject({ id, reply: '확인했습니다' });
+  expect((await send(null, done!.resolvedAt)).status).toBe(200); // 답변을 거두고 답변 없이 끝냄
+  expect(await inquiries('done')).toMatchObject([{ id, reply: null }]);
+  expect(await listNotices(db, user.id)).toEqual([]);
+  expect((await call('GET', '/inquiries?kind=nope')).status).toBe(400);
+  expect((await send('답변', null, '01a00000-0000-7000-8000-000000000000')).status).toBe(409);
 });
 
 it('사용자: 의심 목록 → 기록 확인 → 경고·정지·취소, 닉네임 변경, 운영자 지정', async () => {

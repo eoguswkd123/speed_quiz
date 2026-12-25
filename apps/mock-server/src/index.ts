@@ -1,6 +1,6 @@
 /**
  * 개발용 가짜 게임 서버. 실제 서버가 생기기 전에 앱의 화면·타이머·재연결을 검증하는 용도.
- * - REST: /auth/dev, /me, /me/profile, /me/under14, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports, /notices
+ * - REST: /auth/dev, /me, /me/profile, /me/under14, /me/nickname, /rankings/:type, /me/withdraw(-cancel), /reports, /inquiries, /notices
  * - WebSocket: /ws (packages/protocol 메시지)
  * 실행: pnpm mock  (PORT 기본 8787)
  */
@@ -10,6 +10,7 @@ import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import {
   DevAuthRequestSchema,
+  InquiryRequestSchema,
   MIN_PROTOCOL_VERSION,
   NicknameRequestSchema,
   ProfileRequestSchema,
@@ -115,6 +116,13 @@ const server = createServer(async (req, res) => {
       const body = ReportRequestSchema.safeParse(await readBody(req));
       if (!body.success) return json(res, 400, { error: 'bad_request', message: body.error.message });
       log(`문제 신고 ${body.data.roundId} (${body.data.reason})`);
+      return json(res, 200, { ok: true });
+    }
+
+    if (route === 'POST /inquiries') {
+      const body = InquiryRequestSchema.safeParse(await readBody(req));
+      if (!body.success) return json(res, 400, { error: 'bad_request', message: body.error.message });
+      log(`문의 ${body.data.body.length}자`);
       return json(res, 200, { ok: true });
     }
 

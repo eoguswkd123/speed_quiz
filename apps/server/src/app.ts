@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import {
   NicknameTakenError,
+  addInquiry,
   cancelWithdrawal,
   changeNickname,
   createSession,
@@ -20,6 +21,8 @@ import {
 } from '@speed-quiz/db';
 import {
   DevAuthRequestSchema,
+  INQUIRY_MAX,
+  InquiryRequestSchema,
   MIN_PROTOCOL_VERSION,
   NicknameRequestSchema,
   ProfileRequestSchema,
@@ -182,8 +185,16 @@ export function createApp(db: Db, engine: RoundEngine, options: AppOptions): Ser
     }
     if (route === 'POST /me/withdraw-cancel') return toMe(await cancelWithdrawal(db, user.id));
 
-    // 정지된 계정도 사유와 기간을 볼 수 있어야 함
+    // 정지된 계정도 사유와 기간을 보고 이의를 신청할 수 있어야 함
     if (route === 'GET /notices') return { items: await listNotices(db, user.id) };
+    if (route === 'POST /inquiries') {
+      useLimit('inquiry', user.id);
+      if (user.nickname === null) throw new HttpError(403, 'forbidden', '처음 설정을 마친 뒤 문의해 주세요');
+      const body = InquiryRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new HttpError(400, 'bad_request', `문의 내용을 ${INQUIRY_MAX.toLocaleString()}자 안으로 적어 주세요`);
+      await addInquiry(db, user.id, body.data.body, body.data.appVersion);
+      return { ok: true };
+    }
     if (route === 'POST /reports') {
       useLimit('report', user.id);
       if (user.status !== 'active') throw new HttpError(403, 'forbidden', '지금은 신고할 수 없어요');

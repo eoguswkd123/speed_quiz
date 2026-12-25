@@ -1,10 +1,12 @@
-/** 알림: 모두에게 보이는 공지 + 본인의 제재 사유·기간 (기획안 8.3·9.1) */
+/** 알림: 모두에게 보이는 공지 + 본인의 제재 사유·기간과 문의 답변 (기획안 8.3·8.4·9.1) */
 import type { NoticeItem } from '@speed-quiz/protocol';
 
 import type { Db } from './client';
-import type { Notice, Sanction } from './generated/prisma/client';
+import type { Inquiry, Notice, Sanction } from './generated/prisma/client';
 
 const MAX_ITEMS = 20;
+/** 답변에 함께 보여 주는, 보낸 문의의 앞부분 길이 */
+const QUOTE_LENGTH = 100;
 
 const kstText = (d: Date): string =>
   d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -31,14 +33,21 @@ export function sanctionItem(s: Sanction): NoticeItem {
   return { id: s.id, kind: 'sanction', title, body: lines.join('\n'), createdAt: s.createdAt.toISOString() };
 }
 
+function replyItem(q: Inquiry): NoticeItem {
+  const letters = [...q.body]; // 이모지가 반으로 잘리지 않게 글자 단위로 자름
+  const quote = letters.length > QUOTE_LENGTH ? `${letters.slice(0, QUOTE_LENGTH).join('')}…` : q.body;
+  return { id: q.id, kind: 'reply', title: '문의에 답변이 왔어요', body: `${q.reply}\n\n보낸 문의: ${quote}`, createdAt: q.resolvedAt!.toISOString() };
+}
+
 /** 알림 화면 목록. 최근 것부터 */
 export async function listNotices(db: Db, userId: string): Promise<NoticeItem[]> {
   const recent = { orderBy: { createdAt: 'desc' as const }, take: MAX_ITEMS };
-  const [notices, sanctions] = await Promise.all([
+  const [notices, sanctions, replied] = await Promise.all([
     db.notice.findMany(recent),
     db.sanction.findMany({ where: { userId }, ...recent }),
+    db.inquiry.findMany({ where: { userId, reply: { not: null } }, orderBy: { resolvedAt: 'desc' }, take: MAX_ITEMS }),
   ]);
-  return [...notices.map(noticeItem), ...sanctions.map(sanctionItem)]
+  return [...notices.map(noticeItem), ...sanctions.map(sanctionItem), ...replied.map(replyItem)]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, MAX_ITEMS);
 }

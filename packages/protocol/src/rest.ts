@@ -94,11 +94,17 @@ export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
 export const ReportRequestSchema = z.object({ roundId: z.string().max(64), reason: ReportReasonSchema });
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 
-/** GET /notices — 공지와 본인의 제재 알림, 최근 것부터 (기획안 9.1) */
+/** 문의와 답변의 최대 글자 수 */
+export const INQUIRY_MAX = 1_000;
+/** POST /inquiries — 문의 (기획안 8.4). 답변은 GET /notices로 받음 */
+export const InquiryRequestSchema = z.object({ body: z.string().trim().min(1).max(INQUIRY_MAX), appVersion: z.string().max(50) });
+export type InquiryRequest = z.infer<typeof InquiryRequestSchema>;
+
+/** GET /notices — 공지, 본인의 제재, 문의 답변. 최근 것부터 (기획안 9.1) */
 export const NoticeItemSchema = z.object({
   id: z.string(),
-  /** 공지 / 본인의 제재 */
-  kind: z.enum(['notice', 'sanction']),
+  /** 공지 / 본인의 제재 / 본인 문의의 답변 */
+  kind: z.enum(['notice', 'sanction', 'reply']),
   title: z.string(),
   body: z.string(),
   createdAt: z.string(),
@@ -106,7 +112,7 @@ export const NoticeItemSchema = z.object({
 export type NoticeItem = z.infer<typeof NoticeItemSchema>;
 export const NoticesResponseSchema = z.object({ items: z.array(NoticeItemSchema) });
 
-/** 돌려줄 내용이 없는 요청(POST /reports, POST /me/under14)의 응답 */
+/** 돌려줄 내용이 없는 요청(POST /reports, /inquiries, /me/under14)의 응답 */
 export const OkResponseSchema = z.object({ ok: z.literal(true) });
 
 export const ApiErrorSchema = z.object({

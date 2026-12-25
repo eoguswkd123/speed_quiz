@@ -24,6 +24,8 @@ export const RATE_LIMITS = {
   nickname: { count: 10, perMs: 10 * MIN },
   /** 사용자별 문제 신고 */
   report: { count: 10, perMs: 10 * MIN },
+  /** 사용자별 문의. 운영자가 하나씩 읽으므로 하루 기준으로 좁게 */
+  inquiry: { count: 10, perMs: 24 * 60 * MIN },
   /** 연결별 게임 메시지 (앱은 보통 30초에 2~3개) */
   message: { count: 20, perMs: 10_000 },
 } satisfies Record<string, Limit>;

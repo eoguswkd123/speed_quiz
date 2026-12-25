@@ -10,6 +10,7 @@ export * from './maintenance';
 export * from './reports';
 export * from './sanctions';
 export * from './notices';
+export * from './inquiries';
 export * from './metrics';
-export type { User, Session, Question, QuestionCategory, Round, Answer, Sanction, Notice } from './generated/prisma/client';
+export type { User, Session, Question, QuestionCategory, Round, Answer, Sanction, Notice, Inquiry } from './generated/prisma/client';
 export { AnswerStatus, RoundStatus, UserStatus, CategoryGroup, QuestionReviewStatus, QuestionServeStatus } from './generated/prisma/client';

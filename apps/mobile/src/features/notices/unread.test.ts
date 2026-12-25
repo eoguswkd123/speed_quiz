@@ -19,8 +19,9 @@ it('안 읽은 개수를 세고 가장 최근 1개만 고름', () => {
   expect(summarizeUnread([], '', NOW)).toEqual({ count: 0, latest: null });
 });
 
-it('3일이 지난 공지는 대기 화면에서 빠지고 개수에는 남음. 제재는 읽을 때까지 보임', () => {
+it('3일이 지난 공지는 대기 화면에서 빠지고 개수에는 남음. 제재와 문의 답변은 읽을 때까지 보임', () => {
   expect(summarizeUnread([item('a', 2.9)], '', NOW).latest?.id).toBe('a');
   expect(summarizeUnread([item('a', 3)], '', NOW)).toEqual({ count: 1, latest: null });
   expect(summarizeUnread([item('a', 4), item('s', 6, 'sanction')], '', NOW)).toMatchObject({ count: 2, latest: { id: 's' } });
+  expect(summarizeUnread([item('r', 6, 'reply')], '', NOW).latest?.id).toBe('r');
 });

@@ -12,6 +12,7 @@ import {
   cancelLastSanction,
   deleteNotice,
   importQuestions,
+  listInquiries,
   listUsers,
   pendingQuestions,
   purgeUser,
@@ -21,6 +22,7 @@ import {
   rejectedQuestions,
   replaceNickname,
   requestWithdrawal,
+  resolveInquiry,
   resolveQuestion,
   reviewQuestion,
   sanctionUser,
@@ -28,15 +30,18 @@ import {
   undoReview,
   updatePendingQuestion,
   userDetail,
+  waitingInquiries,
   type Db,
   type Question,
   type UserRow,
 } from '@speed-quiz/db';
-import type { ReportReason } from '@speed-quiz/protocol';
+import { INQUIRY_MAX, type ReportReason } from '@speed-quiz/protocol';
 import {
   CancelSanctionRequestSchema,
   CategoryRequestSchema,
   ImportRequestSchema,
+  InquiryKindSchema,
+  InquiryReplyRequestSchema,
   NOTICE_BODY_MAX,
   NOTICE_TITLE_MAX,
   NicknameChangeRequestSchema,
@@ -50,6 +55,7 @@ import {
   SanctionRequestSchema,
   USER_PAGE_SIZE,
   UserKindSchema,
+  type AdminInquiry,
   type AdminQuestion,
   type AdminUser,
   type AdminUserDetail,
@@ -64,6 +70,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const QUESTION_ROUTE = /^(PUT|POST) \/admin\/questions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/review|\/undo|\/resolve|\/reject)?$/;
 const CATEGORY_ROUTE = /^PUT \/admin\/categories\/([a-z_]+)$/;
 const NOTICE_ROUTE = /^DELETE \/admin\/notices\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+const INQUIRY_ROUTE = /^POST \/admin\/inquiries\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 const USER_ROUTE = /^(GET|POST) \/admin\/users\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sanction|\/nickname|\/operator|\/cancel|\/withdraw|\/purge)?$/;
 const REASON_MESSAGE = `사유를 적어 주세요 (${SANCTION_REASON_MAX}자까지)`;
 
@@ -136,6 +143,18 @@ const toDetail = ({ user, answers, sanctions }: NonNullable<Awaited<ReturnType<t
     canceledAt: s.canceledAt?.toISOString() ?? null,
     createdAt: s.createdAt.toISOString(),
   })),
+});
+
+const toInquiry = (q: Awaited<ReturnType<typeof listInquiries>>[number]): AdminInquiry => ({
+  id: q.id,
+  userId: q.userId,
+  nickname: q.user.nickname ?? '',
+  userStatus: q.user.status,
+  body: q.body,
+  appVersion: q.appVersion,
+  reply: q.reply,
+  resolvedAt: q.resolvedAt?.toISOString() ?? null,
+  createdAt: q.createdAt.toISOString(),
 });
 
 function hostOf(value: string | undefined): string | null {
@@ -260,6 +279,23 @@ export function createAdminApi(db: Db): Server {
     const noticeId = NOTICE_ROUTE.exec(route)?.[1];
     if (noticeId) {
       if (!(await deleteNotice(db, noticeId))) throw new AdminError(409, '이미 내린 공지입니다');
+      return { ok: true };
+    }
+
+    if (route === 'GET /admin/inquiries/waiting') return { waiting: await waitingInquiries(db) };
+    if (route === 'GET /admin/inquiries') {
+      const kind = InquiryKindSchema.safeParse(url.searchParams.get('kind'));
+      if (!kind.success) throw new AdminError(400, '요청 형식이 맞지 않습니다');
+      return { inquiries: (await listInquiries(db, kind.data === 'done')).map(toInquiry) };
+    }
+    const inquiryId = INQUIRY_ROUTE.exec(route)?.[1];
+    if (inquiryId) {
+      const body = InquiryReplyRequestSchema.safeParse(await readBody(req));
+      if (!body.success) throw new AdminError(400, `답변을 적어 주세요 (${INQUIRY_MAX.toLocaleString()}자까지)`);
+      const { reply, resolvedAt } = body.data;
+      if (!(await resolveInquiry(db, inquiryId, reply, resolvedAt === null ? null : new Date(resolvedAt)))) {
+        throw new AdminError(409, '그사이 다른 사람이 처리했거나 없어진 문의입니다. 목록을 다시 확인해 주세요');
+      }
       return { ok: true };
     }
 

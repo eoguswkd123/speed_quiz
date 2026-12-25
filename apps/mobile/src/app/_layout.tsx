@@ -56,6 +56,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="nickname" options={{ headerShown: true, title: '닉네임 변경' }} />
             <Stack.Screen name="notices" options={{ headerShown: true, title: '알림' }} />
+            <Stack.Screen name="inquiry" options={{ headerShown: true, title: '문의하기' }} />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>

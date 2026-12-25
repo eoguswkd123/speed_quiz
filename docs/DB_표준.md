@@ -124,7 +124,7 @@ packages/db/prisma/
     users.prisma      사용자·세션
     questions.prisma  문제카테고리·문제 (문제 은행 — 관리 웹이 주로 씀)
     rounds.prisma     회차·답안 (게임 서버가 계속 씀)
-    moderation.prisma 문제 신고·제재·공지
+    moderation.prisma 문제 신고·제재·공지·문의
     metrics.prisma    지표 집계
   migrations/         자동 생성 SQL (커밋)
 ```

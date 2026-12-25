@@ -1,15 +1,18 @@
 /** 관리 API 호출 + 응답 형식 검증 */
 import {
+  AdminInquiriesSchema,
   AdminNoticesSchema,
   AdminUserDetailSchema,
   AdminUsersSchema,
   CountsSchema,
   ImportResultSchema,
+  InquiryCountSchema,
   ListedQuestionsSchema,
   NicknameChangeResultSchema,
   OkSchema,
   QuestionListSchema,
   ResolveResultSchema,
+  type InquiryKind,
   type NoticeRequest,
   type QuestionDraft,
   type ResolveRequest,
@@ -65,6 +68,10 @@ export const api = {
   withdraw: (id: string) => call(OkSchema, 'POST', `/users/${id}/withdraw`),
   /** 유예 없이 바로 삭제 */
   purge: (id: string, nickname: string) => call(OkSchema, 'POST', `/users/${id}/purge`, { nickname }),
+  waitingInquiries: async () => (await call(InquiryCountSchema, 'GET', '/inquiries/waiting')).waiting,
+  inquiries: async (kind: InquiryKind) => (await call(AdminInquiriesSchema, 'GET', `/inquiries?kind=${kind}`)).inquiries,
+  /** reply가 null이면 답변 없이 끝냄. resolvedAt은 화면에서 본 처리 시각 */
+  replyInquiry: (id: string, reply: string | null, resolvedAt: string | null) => call(OkSchema, 'POST', `/inquiries/${id}`, { reply, resolvedAt }),
   notices: async () => (await call(AdminNoticesSchema, 'GET', '/notices')).notices,
   addNotice: (notice: NoticeRequest) => call(OkSchema, 'POST', '/notices', notice),
   deleteNotice: (id: string) => call(OkSchema, 'DELETE', `/notices/${id}`),
