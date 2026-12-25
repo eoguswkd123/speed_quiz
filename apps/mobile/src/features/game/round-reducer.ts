@@ -28,6 +28,8 @@ export type RoundState =
   | {
       phase: 'quiz';
       roundId: string;
+      /** 카테고리 이름 */
+      category: string;
       text: string;
       choices: string[];
       answerWindowMs: number;
@@ -91,6 +93,7 @@ export function roundReducer(state: RoundState, action: RoundAction): RoundState
       return {
         phase: 'quiz',
         roundId: d.roundId,
+        category: d.category,
         text: d.text,
         choices: d.choices,
         answerWindowMs: d.answerWindowMs,

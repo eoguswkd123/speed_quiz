@@ -17,6 +17,7 @@ const question = (
   ts: 0,
   data: {
     roundId: 'r30000',
+    category: '지리',
     text: '호주의 수도는?',
     choices: ['시드니', '캔버라', '멜버른', '퍼스'],
     answerWindowMs: 10_000,
@@ -56,7 +57,7 @@ describe('roundReducer', () => {
     expect(s).toMatchObject({ phase: 'wait', deadline: 5_100, lastResult: null });
 
     s = roundReducer(s, server(question(), 5_100));
-    expect(s).toMatchObject({ phase: 'quiz', roundId: 'r30000', answer: null, receivedAt: 5_100 });
+    expect(s).toMatchObject({ phase: 'quiz', roundId: 'r30000', category: '지리', answer: null, receivedAt: 5_100 });
 
     s = roundReducer(s, { kind: 'answered', choiceIndex: 1, clientElapsedMs: 1234 });
     expect(s).toMatchObject({ answer: { choiceIndex: 1, clientElapsedMs: 1234, status: 'sending' } });

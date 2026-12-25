@@ -59,6 +59,8 @@ export const RoundQuestionSchema = envelope(
   'round.question',
   z.object({
     roundId: z.string(),
+    /** 카테고리 이름. 앱이 문제 위에 작게 보여 줌 */
+    category: z.string(),
     text: z.string(),
     /** 이번 회차 순서로 섞인 보기. 정답 위치는 보내지 않음 */
     choices: z.array(z.string()).length(CHOICE_COUNT),

@@ -180,7 +180,7 @@ it('신고된 암산·끝말잇기는 검수로 보내지 않고 문제없음이
   const paused = { reviewStatus: 'approved' as const, reviewedAt: new Date(), serveStatus: 'paused' as const, pauseReason: '신고 3건' };
   const [a, b] = [
     await db.question.create({ data: { ...data, ...paused, questionText: '12 + 30 = ?' } }),
-    await db.question.create({ data: { ...data, ...paused, categoryCode: 'wordchain', questionText: '끝말잇기\n개미 → ? → 기차' } }),
+    await db.question.create({ data: { ...data, ...paused, categoryCode: 'wordchain', questionText: '개미 → ? → 기차' } }),
   ];
   const resolve = async (id: string, type: string) => (await call('POST', `/questions/${id}/resolve`, { type })).status;
   expect([await resolve(a.id, 'review'), await resolve(b.id, 'review')]).toEqual([400, 400]);

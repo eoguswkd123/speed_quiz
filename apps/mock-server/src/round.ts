@@ -43,6 +43,7 @@ interface Round {
   id: string;
   number: number;
   startAt: number;
+  category: string;
   text: string;
   choices: string[];
   correctIndex: number;
@@ -110,6 +111,7 @@ export class RoundEngine {
       return send(
         encodeServer('round.question', {
           roundId: r.id,
+          category: r.category,
           text: r.text,
           choices: r.choices,
           answerWindowMs: ANSWER_MS,
@@ -163,6 +165,7 @@ export class RoundEngine {
       id: roundIdOf(startAt),
       number,
       startAt,
+      category: q.category,
       text: q.text,
       choices,
       correctIndex,
@@ -188,6 +191,7 @@ export class RoundEngine {
       send(
         encodeServer('round.question', {
           roundId: r.id,
+          category: r.category,
           text: r.text,
           choices: r.choices,
           answerWindowMs: ANSWER_MS,

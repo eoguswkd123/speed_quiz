@@ -437,6 +437,7 @@ export class RoundEngine {
   private questionMessage(r: LiveRound, elapsedMs: number, resumed: boolean, answered?: number): string {
     return encodeServer('round.question', {
       roundId: r.id,
+      category: r.category,
       text: r.text,
       choices: r.choices,
       answerWindowMs: ANSWER_MS,

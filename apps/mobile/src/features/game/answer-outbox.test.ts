@@ -13,6 +13,7 @@ const question = (roundId = 'r1'): ServerMessage => ({
   ts: 0,
   data: {
     roundId,
+    category: 'c',
     text: 'q',
     choices: ['a', 'b', 'c', 'd'],
     answerWindowMs: 10_000,

@@ -12,7 +12,7 @@ import { now } from '@/services/clock';
 import { ChoiceButton, type ChoiceTone } from './choice-button';
 import { Countdown } from './countdown';
 import { questionShownAt, type RoundState } from './round-reducer';
-import { useTopSpace } from './use-top-space';
+import { useShortScreen, useTopSpace } from './use-top-space';
 
 type Quiz = Extract<RoundState, { phase: 'quiz' }>;
 
@@ -23,6 +23,7 @@ interface Props {
 
 export function QuizView({ quiz, onAnswer }: Props) {
   const paddingTop = useTopSpace();
+  const short = useShortScreen();
   const shownAtRef = useRef<number | null>(null);
 
   const { resumed, receivedAt, elapsedAtReceipt } = quiz;
@@ -48,12 +49,17 @@ export function QuizView({ quiz, onAnswer }: Props) {
     !quiz.answer ? 'idle' : quiz.answer.choiceIndex === i ? 'selected' : 'dimmed';
 
   return (
-    <View style={[styles.wrap, { paddingTop }]}>
+    <View style={[styles.wrap, short && styles.wrapShort, { paddingTop }]}>
       <Countdown deadline={deadline} totalMs={quiz.answerWindowMs} />
-      <ThemedText type="subtitle" style={styles.question}>
-        {quiz.text}
-      </ThemedText>
-      <View style={styles.choices}>
+      <View style={styles.questionBox}>
+        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.center}>
+          {quiz.category}
+        </ThemedText>
+        <ThemedText type="subtitle" style={[styles.question, short && styles.questionShort]}>
+          {quiz.text}
+        </ThemedText>
+      </View>
+      <View style={[styles.choices, short && styles.choicesShort]}>
         {quiz.choices.map((c, i) => (
           <ChoiceButton
             key={i}
@@ -61,6 +67,7 @@ export function QuizView({ quiz, onAnswer }: Props) {
             label={c}
             tone={toneOf(i)}
             disabled={quiz.answer !== null}
+            short={short}
             onPressIn={handlePressIn}
           />
         ))}
@@ -82,7 +89,11 @@ export function QuizView({ quiz, onAnswer }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, gap: 24 },
+  wrapShort: { gap: 16 },
+  questionBox: { gap: 4 },
   question: { textAlign: 'center', fontSize: 28, lineHeight: 38 },
+  questionShort: { fontSize: 24, lineHeight: 32 },
   choices: { gap: 12 },
+  choicesShort: { gap: 8 },
   center: { textAlign: 'center' },
 });

@@ -28,7 +28,7 @@ describe('일괄 등록', () => {
     expect(q).toMatchObject({ questionText: '호주의 수도는?', importBatch: 'a.json', aiDifficulty: 2, reviewedAt: null });
     expect(await prepareRound(db, new Date('2026-12-23T00:00:00Z'))).toBeNull();
     expect(await reviewQuestion(db, q!.id, null)).toBe(true);
-    expect(await prepareRound(db, new Date('2026-12-23T00:00:00Z'))).toMatchObject({ text: '호주의 수도는?' });
+    expect(await prepareRound(db, new Date('2026-12-23T00:00:00Z'))).toMatchObject({ category: '지리', text: '호주의 수도는?' });
     expect(await reviewQuestion(db, q!.id, '늦은 탈락')).toBe(false); // 이미 검수됨
   });
 

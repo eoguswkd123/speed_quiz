@@ -59,8 +59,7 @@ export function makeChainQuestion(answer: string, random: Random = Math.random, 
 
   for (const w of picked) uses.set(w, (uses.get(w) ?? 0) + 1);
   return {
-    // 앱에는 카테고리 이름이 나오지 않으므로 첫 줄에 무슨 문제인지 적음
-    text: `끝말잇기\n${before} → ? → ${after}`,
+    text: `${before} → ? → ${after}`,
     choices: [answer, ...others] as AutoQuestion['choices'],
     difficulty: 2,
     explanation: `${before} → ${answer} → ${after}`,

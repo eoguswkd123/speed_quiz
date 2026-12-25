@@ -77,6 +77,7 @@ it('한 회차: 문제 → 채점 → 순위 → DB 저장 → 다음 문제', a
 
   await at(0);
   expect(a.last('round.question')).toEqual(b.last('round.question'));
+  expect(a.last('round.question').category).toBe('생활');
   await at(2_000);
   expect(await a.answer(true, 1_500)).toMatchObject({ accepted: true });
   expect(await a.answer(false, 1_600)).toMatchObject({ accepted: false, reason: 'duplicate' });

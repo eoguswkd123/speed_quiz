@@ -21,7 +21,7 @@ const links = (a: string, b: string) => nextSyllables(a.at(-1)!).includes(b[0]!)
 
 /** 질문 글만 보고 앞뒤에 모두 이어지는 보기를 찾음 */
 function solve(text: string, choices: string[]): string[] {
-  const [, before, after] = /^끝말잇기\n([가-힣]+) → \? → ([가-힣]+)$/.exec(text) ?? [];
+  const [, before, after] = /^([가-힣]+) → \? → ([가-힣]+)$/.exec(text) ?? [];
   if (!before || !after) throw new Error(`질문 형식: ${text}`);
   if (before.length + after.length > HINT_MAX) throw new Error(`한 줄에 안 들어감: ${text}`);
   if (new Set([before, after, ...choices]).size !== 6) throw new Error(`같은 낱말이 있음: ${text} ${choices}`);
@@ -50,7 +50,7 @@ describe('끝말잇기', () => {
       if (answer !== word || solve(q.text, q.choices).join() !== word) throw new Error(`정답: ${about}`);
       if (!wrong.some((w) => w[0] === word[0]) || !wrong.some((w) => w.at(-1) === word.at(-1))) throw new Error(`헷갈리는 보기가 없음: ${about}`);
       if ([...q.text].length > QUESTION_TEXT_MAX || q.choices.some((c) => [...c].length > CHOICE_MAX)) throw new Error(`글자 수: ${about}`);
-      if (q.explanation !== q.text.replace('?', word).replace('끝말잇기\n', '')) throw new Error(`풀이: ${q.explanation}`);
+      if (q.explanation !== q.text.replace('?', word)) throw new Error(`풀이: ${q.explanation}`);
     }
     expect(made).toBeGreaterThan(2_000);
   });

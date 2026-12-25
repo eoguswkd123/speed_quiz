@@ -11,6 +11,8 @@ const REPEAT_MS = 24 * 3600_000;
 export interface PreparedRound {
   id: string;
   startsAt: Date;
+  /** 카테고리 이름 */
+  category: string;
   text: string;
   /** 이번 회차 순서로 섞은 보기 */
   choices: string[];
@@ -64,7 +66,7 @@ export async function prepareRound(db: Db, startsAt: Date): Promise<PreparedRoun
     where: { startsAt },
     create: { startsAt, ...data },
     update: data,
-    include: { question: true },
+    include: { question: { include: { category: true } } },
   });
 
   const q = round.question;
@@ -72,6 +74,7 @@ export async function prepareRound(db: Db, startsAt: Date): Promise<PreparedRoun
   return {
     id: round.id,
     startsAt,
+    category: q.category.name,
     text: q.questionText,
     choices: round.choiceOrder.map((no) => original[no - 1]!),
     choiceOrder: round.choiceOrder,
